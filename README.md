@@ -1,3 +1,4 @@
+<img width="1548" height="846" alt="star-intro" src="https://github.com/user-attachments/assets/77c338c4-835b-454d-aecc-e5251da75b48" />
 # Star — GTA VI Mod Menu (ViceHook ASI)
 
 **Star** is a native C++20 in-process mod menu (`Star.asi`) built for GTA VI (`1.0.2.1`, build `1794606036`) using [ViceHook](https://github.com/0x000NULL/vicehook) on Vodka / Larp.
