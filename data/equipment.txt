@@ -1,0 +1,63 @@
+# Star equipment & gear catalog: verified GTA VI 1.0.2.1 inventory tools, kits & supplies
+# Source: ACDevkit/Kerosene 0.13.0 (MIT) extracted from GTA VI 1.0.2.1 item catalog.
+# Format: 0xHASH|Name|Category
+0x00829E1B|Advanced Jammer|Tools & Gear
+0x291F11D3|Bolt Cutters|Tools & Gear
+0xAD4C3FAF|Cable Tie|Tools & Gear
+0x4FFA2A05|Candy Cane Lure|Tools & Gear
+0x4585125A|Cut-Off Tool|Tools & Gear
+0x8642D967|Dye Pack Jammer|Tools & Gear
+0xDDFAAE18|Flash Drive|Tools & Gear
+0x80718941|Key Cloner|Tools & Gear
+0x145128D1|Large Saltwater Lure|Tools & Gear
+0x54E65FBA|Lockpick|Tools & Gear
+0xD6BB7C59|Medium Freshwater Lure|Tools & Gear
+0x7ADE4A3F|Medium Saltwater Lure|Tools & Gear
+0x02874CE7|Parachute|Tools & Gear
+0x2DEC0628|Plate Changer|Tools & Gear
+0xCBBC1170|Police Scanner|Tools & Gear
+0x7F0AF9FE|Prybar|Tools & Gear
+0xA15E194B|Relay Box|Tools & Gear
+0xC7B2D735|Screwdriver|Tools & Gear
+0xB1A3C751|Slim Jim|Tools & Gear
+0xFDFF976A|Small Freshwater Lure|Tools & Gear
+0x0FD29421|Small Saltwater Lure|Tools & Gear
+0xEE916660|Snap Gun|Tools & Gear
+0x311B5B76|Tracker Jammer|Tools & Gear
+0x11B52F05|Adrenaline|Health & Boosts
+0xBFD0C5C4|Ammo Pack|Health & Boosts
+0x3C9C3511|Cigarettes|Health & Boosts
+0x86C4F67D|Coke Baggie|Health & Boosts
+0xDBECA8C0|Driip Vape|Health & Boosts
+0x71368DCF|Energy Bar|Health & Boosts
+0x083E46A4|Explosives Pack|Health & Boosts
+0xD2801C3F|First Aid Kit|Health & Boosts
+0x9323DAC4|Hors d'Oeuvres|Health & Boosts
+0xA1DE5A95|Joint|Health & Boosts
+0x2C9435B6|Macizo Cigar|Health & Boosts
+0x98C9086D|Pet Snacks x10|Health & Boosts
+0x38586BE1|Pure Manifestick|Health & Boosts
+0x5D2BDB2E|Trauma Kit|Health & Boosts
+0xA6D437AF|Veterinary Pills|Health & Boosts
+0x06210773|Vitality Manifestick|Health & Boosts
+0x2D06662E|Zombix|Health & Boosts
+0x6CC40F2C|Airbag|Supplies & Salvage
+0x25AE7E2E|Alabaster Paint|Supplies & Salvage
+0x09B0EC87|Bag of Drugs|Supplies & Salvage
+0xF772480A|Bag of Drugs #2|Supplies & Salvage
+0xE03C56BA|Car Battery|Supplies & Salvage
+0x92E263E5|Coolant|Supplies & Salvage
+0x22E270EF|Document Tube|Supplies & Salvage
+0x9CE8D88D|Engine Oil|Supplies & Salvage
+0x8DF809C7|Fertilizer|Supplies & Salvage
+0x0043FA87|Fuel|Supplies & Salvage
+0xB9118460|Grocery Bag|Supplies & Salvage
+0x2D3B4F13|Handbag|Supplies & Salvage
+0xE31BB532|Hardware|Supplies & Salvage
+0xE7E30298|Mist Gray Paint|Supplies & Salvage
+0xAF8C8D6D|Propane|Supplies & Salvage
+0xE3248CD4|Propane Tank|Supplies & Salvage
+0xF8A4A41B|Regal Blue Paint|Supplies & Salvage
+0x6DD5A792|Stash Bag of Cash|Supplies & Salvage
+0x49128045|Stash Bag of Narcotics|Supplies & Salvage
+0x9A821808|Tub of Chemicals|Supplies & Salvage

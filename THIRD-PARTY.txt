@@ -1,0 +1,22 @@
+Star Mod Menu — Third-Party Credits & Licences
+===============================================
+
+1. ViceHook (SDK & larp-support runtime)
+   Source: https://github.com/0x000NULL/vicehook
+           https://github.com/ACDevkit/vicehook (larp-support branch)
+   Licence: MIT License
+
+2. Kerosene (design philosophy & formatted data catalogs)
+   Source: https://github.com/ACDevkit/Kerosene
+   Licence: MIT License, Copyright (c) 2026 ACDevkit and the Kerosene contributors.
+
+3. ScriptHook VI GTA VI NativeDB (native names in sdk\vicehook\inc\natives.h)
+   Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+4. GTA VI Landmarks Data (data\locations.txt)
+   Source: https://map.gtadb.org (reformatted with regions and categories by Kerosene)
+   Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+
+5. ViceViewerVI / OpenVI-CE (model name references)
+   Licence: MIT License

@@ -1,0 +1,29 @@
+# Build outputs
+build/
+out/
+x64/
+Release/
+Debug/
+*.obj
+*.o
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.idb
+*.exe
+*.dll
+*.asi
+
+# User settings & runtime files
+star_settings.ini
+star_bookmarks.ini
+*.log
+
+# IDE / OS
+.vs/
+.vscode/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
