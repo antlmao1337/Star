@@ -35,6 +35,8 @@ build_asi.cmd
 tests\run.cmd
 ```
 
+# The Fight Club MMA extension requires the [Fight Club VI for GTA 6 Mod](https://libertycity.net/files/gta-6/250131-fight-club-vi.html)
+
 ## Credits & Third-Party Licences
 
 See [THIRD-PARTY.txt](THIRD-PARTY.txt) for full attributions and licences (ViceHook MIT, Kerosene MIT, ScriptHook VI NativeDB CC BY 4.0, GTA VI Landmarks Data CC BY 4.0, ViceViewerVI / OpenVI-CE MIT).
