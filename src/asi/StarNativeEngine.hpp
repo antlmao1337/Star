@@ -1,8 +1,14 @@
 #pragma once
 
 #include "Math.hpp"
+#include "StarBlips.hpp"
+#include "StarBodyguards.hpp"
 #include "StarCatalog.hpp"
 #include "StarData.hpp"
+#include "StarHandling.hpp"
+#include "StarLoadouts.hpp"
+#include "StarRadio.hpp"
+#include "StarSandbox.hpp"
 
 #include <main.h>
 #include <array>
@@ -17,10 +23,15 @@ enum class ImpactGunMode : int {
     Off = 0,
     Explosive = 1,
     Incendiary = 2,
-    TeleportGun = 3,
-    DeleteGun = 4,
-    ForceGun = 5,
-    Count = 6
+    FirePool = 3,
+    ShockEmp = 4,
+    RagdollLaunch = 5,
+    OneShotKill = 6,
+    HealShot = 7,
+    TeleportGun = 8,
+    DeleteGun = 9,
+    ForceGun = 10,
+    Count = 11
 };
 
 enum class SilentAimMode : int {
@@ -98,6 +109,7 @@ enum class NoticeKind { Action, Enabled, Disabled, Warning };
 struct StarAsiState {
     // Player
     bool godMode = false;
+    bool stayingAlive = false; // Natural Godmode: no hunger, fatigue, dirt, weight/muscle/stat decay
     bool noClip = false;
     float noClipSpeedMps = 18.0f;
     bool noRagdoll = false;
@@ -154,6 +166,7 @@ struct StarAsiState {
     bool vehAutoRepair = false;
     bool vehSeatbelt = false;
     float vehPowerMult = 1.0f;
+    bool radioAutoMuteGame = true;
 
     // Weapons & Silent Aim
     bool infAmmoClip = false;
@@ -196,7 +209,13 @@ struct StarAsiState {
 class StarNativeEngine {
 public:
     StarNativeEngine() = default;
-    ~StarNativeEngine() { RestoreMemoryPatchesOnly(); }
+    ~StarNativeEngine() {
+        radio_.Shutdown();
+        RestoreMemoryPatchesOnly();
+    }
+
+    void InitializeSubsystems(const std::wstring& starDir, const LandmarkCatalog* landmarks);
+    void ShutdownSubsystems();
 
     void Tick(float dtSeconds, bool menuOpen);
     void RestoreAll();
@@ -204,6 +223,7 @@ public:
 
     // Player actions
     void SetGodMode(bool on);
+    void SetStayingAlive(bool on);
     void SetNoClip(bool on);
     void AdjustNoClipSpeed(float delta);
     void SetNoRagdoll(bool on);
@@ -213,8 +233,29 @@ public:
     void SetInvisible(bool on);
     void AdjustRunSpeed(float delta);
     void ClearWantedNow();
+    void ClearPoliceIdentityNow();
     void SetWantedStars(int stars);
     void HealAndCleanNow();
+
+    // World & Heist utility actions
+    void OpenNearestVaultNow();
+
+    // Modular subsystem accessors (Radio, Handling/Armor, Sandbox, Blips, Bodyguards, Loadouts)
+    StarRadio& Radio() noexcept { return radio_; }
+    const StarRadio& Radio() const noexcept { return radio_; }
+    StarHandling& Handling() noexcept { return handling_; }
+    const StarHandling& Handling() const noexcept { return handling_; }
+    StarSandbox& Sandbox() noexcept { return sandbox_; }
+    const StarSandbox& Sandbox() const noexcept { return sandbox_; }
+    StarBlips& Blips() noexcept { return blips_; }
+    const StarBlips& Blips() const noexcept { return blips_; }
+    StarBodyguards& Bodyguards() noexcept { return bodyguards_; }
+    const StarBodyguards& Bodyguards() const noexcept { return bodyguards_; }
+    StarLoadouts& Loadouts() noexcept { return loadouts_; }
+    const StarLoadouts& Loadouts() const noexcept { return loadouts_; }
+
+    void SetRadioAutoMuteGame(bool on);
+    Vehicle GetCurrentPlayerVehicle() const noexcept;
 
     // Fight Club MMA actions
     void SetMmaEnabled(bool on);
@@ -323,6 +364,7 @@ private:
     void HandleSilentAimTick(const Ped& me, const Vehicle& myVeh, float dt);
     void HandleMmaTick(const Ped& me, bool menuOpen, float dt);
     void HandleCharProfileTick(const Ped& me, float dt);
+    void HandleStayingAliveTick(const Ped& me, float dt);
     bool ApplyCriminalProfileScoreInternal(float score, bool setIrredeemableLock, bool silent);
     bool ApplySingleStatInternal(int statSlot, int value, bool silent);
     bool MaxAllStatsInternal(bool silent);
@@ -374,7 +416,21 @@ private:
     // Character Stats & Criminal Profile timers
     float charProfileHoldTimer_ = 0.0f;
     float charStatsHoldTimer_ = 0.0f;
+    float stayingAliveTimer_ = 0.0f;
+    int stayingAliveWeightJ_ = 40;
+    int stayingAliveMuscleJ_ = 100;
+    int stayingAliveWeightL_ = 40;
+    int stayingAliveMuscleL_ = 40;
+    bool gameRadioMutedByStar_ = false;
     CriminalProfileThresholds cachedProfileCfg_{};
+
+    // Modular feature engines
+    StarRadio radio_{};
+    StarHandling handling_{};
+    StarSandbox sandbox_{};
+    StarBlips blips_{};
+    StarBodyguards bodyguards_{};
+    StarLoadouts loadouts_{};
 };
 
 } // namespace gta6

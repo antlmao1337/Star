@@ -124,6 +124,14 @@ const StarThemePalette& GetStarTheme(StarThemeId id) noexcept {
             HexRgba(0x942037), HexRgba(0xFFF7F8), HexRgba(0x30151F), HexRgba(0x140F17),
             HexRgba(0xFFF7F8), HexRgba(0xE8C8D3), HexRgba(0x942037), HexRgba(0x402331),
             HexRgba(0x5A182C), HexRgba(0x773E14), HexRgba(0xFFABB6, 0.54f), HexRgba(0xFFCC91)
+        },
+        {
+            StarThemeId::KeroseneAmber, L"Kerosene Amber", "kerosene_amber",
+            HexRgba(0xFFB347), HexRgba(0xFFD580), HexRgba(0x732D0B), HexRgba(0xFF7A18),
+            HexRgba(0x0C0B0E, 0.96f), HexRgba(0x161210, 0.96f), HexRgba(0x0C0B0E, 0.96f), HexRgba(0x161210, 0.96f),
+            HexRgba(0x9E4410), HexRgba(0xFFF7EC), HexRgba(0x161210), HexRgba(0x0C0B0E),
+            HexRgba(0xFFF7EC), HexRgba(0xD8C3AE), HexRgba(0x9E4410), HexRgba(0x28201C),
+            HexRgba(0x5C280D), HexRgba(0x773E14), HexRgba(0xFFB347, 0.54f), HexRgba(0xFF9457)
         }
     };
 

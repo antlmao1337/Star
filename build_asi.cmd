@@ -37,6 +37,12 @@ cl /nologo /std:c++20 /W4 /EHsc /O2 /MT /LD /permissive- /utf-8 ^
     "%~dp0src\StarData.cpp" ^
     "%~dp0src\asi\StarCatalog.cpp" ^
     "%~dp0src\asi\StarSpawner.cpp" ^
+    "%~dp0src\asi\StarRadio.cpp" ^
+    "%~dp0src\asi\StarHandling.cpp" ^
+    "%~dp0src\asi\StarSandbox.cpp" ^
+    "%~dp0src\asi\StarBlips.cpp" ^
+    "%~dp0src\asi\StarBodyguards.cpp" ^
+    "%~dp0src\asi\StarLoadouts.cpp" ^
     "%~dp0src\asi\StarNativeEngine.cpp" ^
     "%~dp0src\asi\StarAsiMain.cpp" ^
     /link /LIBPATH:"%~dp0build" ViceHook.lib user32.lib gdi32.lib /OUT:"%~dp0build\Star.asi"

@@ -174,7 +174,16 @@ enum class AsiPage : int {
     EquipList = 18,
     SilentAim = 19,
     FightClubMma = 20,
-    StatsProfile = 21
+    StatsProfile = 21,
+    Bodyguards = 22,
+    HandlingTuner = 23,
+    StarRadio = 24,
+    StarRadioTracks = 25,
+    SavedWheel = 26,
+    SavedWheelSlot = 27,
+    SavedWheelEdit = 28,
+    Sandbox = 29,
+    MinimapBlips = 30
 };
 
 enum class PillKind : int {
@@ -220,6 +229,7 @@ struct StarAsiApp {
     std::wstring dataDir;
     std::wstring settingsPath;
     std::wstring bookmarksPath;
+    std::wstring loadoutsPath;
 
     bool menuOpen = false;
     bool introActive = true;
@@ -341,6 +351,7 @@ struct StarAsiApp {
         CreateDirectoryW(dataDir.c_str(), nullptr);
         settingsPath = dataDir + L"\\star_settings.ini";
         bookmarksPath = dataDir + L"\\star_bookmarks.ini";
+        loadoutsPath = dataDir + L"\\star_loadouts.ini";
 
         settings = LoadStarSettingsFile(settingsPath);
         bookmarks = LoadBookmarksFile(bookmarksPath);
@@ -348,6 +359,7 @@ struct StarAsiApp {
         vehicles = LoadVehiclesCatalogFile(dataDir + L"\\vehicles.txt");
         allWeapons = LoadWeaponsCatalogFile(dataDir + L"\\weapons.txt");
         equipment = LoadEquipmentCatalogFile(dataDir + L"\\equipment.txt");
+        engine.InitializeSubsystems(dataDir, &locations);
         LoadThemeTextures();
 
         // Apply remembered options if enabled.
@@ -429,13 +441,13 @@ struct StarAsiApp {
         case AsiPage::Main:
             breadcrumb = "STAR  >  MAIN MENU";
             rows = {
-                {"Player", ">", PillKind::Submenu, false, "God Mode, NoClip, Stamina, Focus, Fight Club MMA, and Jason & Lucia Stats / Criminal Profile."},
+                {"Player", ">", PillKind::Submenu, false, "God Mode, Staying Alive, NoClip, Police Identity, Bodyguards, Fight Club MMA & Jason/Lucia Stats."},
                 {"Camera & View", ">", PillKind::Submenu, false, "Verified Ultra-Wide vertical FOV override (45 to 130 deg) + quick presets."},
-                {"Vehicles", ">", PillKind::Submenu, false, "Spawn all 327 GTA VI vehicles (expanded Sports & Classics), Repair, Indestructible, Seatbelt & Turbo."},
-                {"Weapons", ">", PillKind::Submenu, false, "Categorized Weapons, Equipment & Gear, Silent Aim (Head/Chest/Arms/Legs + FOV), Refill, Impact Guns."},
+                {"Vehicles", ">", PillKind::Submenu, false, "361-vehicle Spawner, Car Handling Tuner, Star Radio, Vehicle Armor, Repair & Turbo."},
+                {"Weapons", ">", PillKind::Submenu, false, "Armory, Equipment, Saved Weapons Wheel, Silent Aim & Expanded Bullet Modifiers."},
                 {"Teleport", ">", PillKind::Submenu, false, "Map Waypoint with ground probe, Undo Teleport, Saved Spots, and 1,414 Leonida landmarks."},
-                {"World", ">", PillKind::Submenu, false, "Time of Day, 16 GTA VI weather presets, Slow Motion game speed, and Clear Area."},
-                {"Settings", ">", PillKind::Submenu, false, "6 live Star themes, Remember Options, Replay Startup Intro, and clean Reset Star."}
+                {"World", ">", PillKind::Submenu, false, "Sandbox Powers, Minimap Blips, Open Nearest Vault, Clock, Weather & Slow-Mo."},
+                {"Settings", ">", PillKind::Submenu, false, "7 live themes (incl. Kerosene Amber), Remember Options, Replay Intro & clean Reset Star."}
             };
             break;
 
@@ -443,6 +455,8 @@ struct StarAsiApp {
             breadcrumb = "STAR  >  PLAYER";
             std::snprintf(buf, sizeof(buf), "< %.0f m/s >", st.noClipSpeedMps);
             rows.push_back({"God Mode", st.godMode ? "ON" : "OFF", st.godMode ? PillKind::On : PillKind::Off, false, "Native invincibility + proofs + full health & clean wounds every frame."});
+            rows.push_back({"Staying Alive (Natural God)", st.stayingAlive ? "ON" : "OFF", st.stayingAlive ? PillKind::On : PillKind::Off, false,
+                            "Natural Godmode: locks Hunger/Fatigue/Dirtiness, prevents Weight, Muscle & Stat decay, and keeps health/stamina/focus topped up."});
             rows.push_back({"NoClip (Free Fly)", st.noClip ? "ON" : "OFF", st.noClip ? PillKind::On : PillKind::Off, false, "Fly freely on foot or in a vehicle (WASD, Space up, LCtrl down, LShift boost, LAlt slow)."});
             rows.push_back({"NoClip Speed", buf, PillKind::Accent, false, "Adjust NoClip base flight speed (6 to 60 m/s) with LEFT / RIGHT."});
             rows.push_back({"No Ragdoll", st.noRagdoll ? "ON" : "OFF", st.noRagdoll ? PillKind::On : PillKind::Off, false, "Prevents stumbling and ragdoll knockdowns from impacts."});
@@ -453,8 +467,15 @@ struct StarAsiApp {
             rows.push_back({"Never Wanted", st.neverWanted ? "ON" : "OFF", st.neverWanted ? PillKind::On : PillKind::Off, false, "Locks max wanted level to 0 and clears police chases continuously."});
             std::snprintf(buf, sizeof(buf), "< %d* >", st.wantedLevel);
             rows.push_back({"Wanted Level", buf, st.wantedLevel > 0 ? PillKind::Accent : PillKind::Off, false, "Set Wanted Stars (0 to 5) with LEFT / RIGHT, or press ENTER to clear."});
+            rows.push_back({"Clear Police Identity", "WIPE", PillKind::Accent, false, "Erases active witnesses, police suspect/vehicle descriptions, and active law recognition."});
             rows.push_back({"Invisibility", st.invisible ? "ON" : "OFF", st.invisible ? PillKind::On : PillKind::Off, false, "Makes your character model invisible to the camera."});
             rows.push_back({"Heal & Clean Now", "HEAL", PillKind::Accent, false, "Refills health & stamina to maximum and wipes visible blood/bruises."});
+            {
+                const int gc = engine.Bodyguards().ActiveCount();
+                std::snprintf(buf, sizeof(buf), "%d >", gc);
+                rows.push_back({"Bodyguards", buf, PillKind::Submenu, false,
+                                "Spawn armed bodyguard squads that protect you, ride in cars, and raid/rob banks with you."});
+            }
             rows.push_back({"Fight Club MMA", st.mmaEnabled ? "ON >" : "OFF >", PillKind::Submenu, false,
                             "MMA grappling, takedowns, chokes, ground & pound, BJJ style, opponent takedowns & venue teleports."});
             rows.push_back({"Stats & Criminal Profile",
@@ -462,6 +483,34 @@ struct StarAsiApp {
                             PillKind::Submenu, false,
                             "Adjust Jason & Lucia's Criminal Profile (with Auto-Hold) and max or tune Health, Stamina, Endurance, Focus, Strength, Muscle, Grit & Weight."});
             break;
+
+        case AsiPage::Bodyguards: {
+            breadcrumb = "PLAYER  >  BODYGUARDS";
+            const auto& cfg = engine.Bodyguards().Config();
+            const int activeGuards = engine.Bodyguards().ActiveCount();
+            std::snprintf(buf, sizeof(buf), "%d / %d", activeGuards, StarBodyguards::kMaxBodyguards);
+            rows.push_back({"Spawn Bodyguard (+1)", buf, PillKind::Accent, false,
+                            "Spawns one armed bodyguard next to you in formation (up to 7 active)."});
+            rows.push_back({"Spawn Crew (4 Guards)", "SPAWN 4", PillKind::Accent, false,
+                            "Quickly fills your squad with up to 4 armed bodyguards ready for fights or heists."});
+            rows.push_back({"Dismiss All Bodyguards", "CLEAR", activeGuards > 0 ? PillKind::Off : PillKind::Muted, false,
+                            "Cleanly removes all active Star bodyguards."});
+            rows.push_back({"Guard Preset", std::string("< ") + BodyguardModelPresetName(cfg.modelPreset) + " >",
+                            PillKind::Accent, false, "Choose Tactical Crew, Partner Clone, Street Enforcer, or Security Guard."});
+            rows.push_back({"Weapon Loadout", std::string("< ") + BodyguardWeaponPresetName(cfg.weaponPreset) + " >",
+                            PillKind::Accent, false, "Choose Pistol, SMG, Assault Rifle, Shotgun, or Heavy Tactical loadout."});
+            rows.push_back({"Combat Stance", std::string("< ") + BodyguardCombatModeName(cfg.combatMode) + " >",
+                            cfg.combatMode == BodyguardCombatMode::RaidAndRob ? PillKind::On : PillKind::Accent, false,
+                            "Defend Me protects you from attackers; Raid & Rob aggressively assaults guards/hostiles when you aim or fire."});
+            rows.push_back({"Bodyguard God Mode", cfg.bodyguardGodMode ? "ON" : "OFF",
+                            cfg.bodyguardGodMode ? PillKind::On : PillKind::Off, false,
+                            "Makes your bodyguards invincible with no ragdoll so they survive heavy shootouts."});
+            rows.push_back({"Heal & Rearm Squad", "HEAL", PillKind::Accent, false,
+                            "Refills every bodyguard's health and re-equips their selected weapon loadout."});
+            rows.push_back({"Teleport Squad to Me", "WARP", PillKind::Accent, false,
+                            "Regroups all active bodyguards directly into formation around you."});
+            break;
+        }
 
         case AsiPage::FightClubMma:
             breadcrumb = "PLAYER  >  FIGHT CLUB MMA";
@@ -586,7 +635,18 @@ struct StarAsiApp {
         case AsiPage::Vehicles:
             breadcrumb = "STAR  >  VEHICLES";
             std::snprintf(buf, sizeof(buf), "%zu >", vehicles.totalVehicles);
-            rows.push_back({"Vehicle Spawner", buf, PillKind::Submenu, false, "Browse and spawn GTA VI vehicle models grouped by category."});
+            rows.push_back({"Vehicle Spawner", buf, PillKind::Submenu, false, "Browse and spawn 361 GTA VI vehicle models grouped by category."});
+            rows.push_back({"Car Handling Tuner",
+                            std::string(HandlingPresetName(engine.Handling().Tuning().preset)) + " >",
+                            PillKind::Submenu, false,
+                            "Tune Weight, Surface Grip, Brakes, Steering, Power, Top Speed, Ride Height, Gears & Drift/Grip/Heavy presets."});
+            rows.push_back({"Star Radio (Custom)",
+                            engine.Radio().Mode() != StarRadioMode::Off ? "ON >" : "OFF >",
+                            PillKind::Submenu, false,
+                            "Custom station for your downloaded songs in mods\\Star\\radio\\ (MP3/WAV/M4A/WMA/FLAC)."});
+            rows.push_back({"Vehicle Armor", engine.Handling().IsVehicleArmorEnabled() ? "ON" : "OFF",
+                            engine.Handling().IsVehicleArmorEnabled() ? PillKind::On : PillKind::Off, false,
+                            "Bulletproof windows (shatter-immune), bulletproof tires, strong frame/axles, and fireproof engine/fuel tank."});
             rows.push_back({"Spawn Inside Vehicle", st.vehSpawnInside ? "ON" : "OFF", st.vehSpawnInside ? PillKind::On : PillKind::Off, false, "Automatically warps you into the driver seat when spawning a vehicle."});
             rows.push_back({"Despawn Previous", st.vehDespawnPrev ? "ON" : "OFF", st.vehDespawnPrev ? PillKind::On : PillKind::Off, false, "Deletes your previous Star-spawned vehicle before creating a new one."});
             rows.push_back({"Repair & Wash Now", "FIX", PillKind::Accent, false, "Instantly fixes body/engine damage and washes dirt off your current vehicle."});
@@ -599,6 +659,94 @@ struct StarAsiApp {
             rows.push_back({"Flip Vehicle Upright", "FLIP", PillKind::Accent, false, "Places your vehicle cleanly back on all wheels."});
             rows.push_back({"Delete Current Vehicle", "DEL", PillKind::Off, false, "Exits and removes the vehicle you are currently inside."});
             break;
+
+        case AsiPage::HandlingTuner: {
+            breadcrumb = "VEHICLES  >  HANDLING TUNER";
+            const auto& t = engine.Handling().Tuning();
+            rows.push_back({"Handling Preset", std::string("< ") + HandlingPresetName(t.preset) + " >",
+                            t.preset != HandlingPreset::Stock ? PillKind::On : PillKind::Accent, false,
+                            "Ready-made Drift, Grip / Track, Heavy / Rammer, Super / Arcade, or Stock presets."});
+            rows.push_back({"Surface Grip", std::string("< ") + SurfaceGripPresetName(t.surfaceGrip) + " >",
+                            t.surfaceGrip != SurfaceGripPreset::Stock ? PillKind::On : PillKind::Accent, false,
+                            "Overrides tire-to-road surface friction (Ice/Drift, Wet Street, Sport, Track Slicks, Super Glue)."});
+            rows.push_back({"Drift Slip (Reduce Grip)", t.reduceGrip ? "ON" : "OFF",
+                            t.reduceGrip ? PillKind::On : PillKind::Off, false,
+                            "Toggles GTA VI's native reduce-grip drift flag for effortless power slides."});
+            std::snprintf(buf, sizeof(buf), "< %.1fx >", t.massMult);
+            rows.push_back({"Weight / Mass", buf, std::fabs(t.massMult - 1.0f) > 0.05f ? PillKind::On : PillKind::Accent, false,
+                            "Scales live BaseHandling fMass (0.3x lightweight to 5.0x heavy rammer) with LEFT / RIGHT."});
+            std::snprintf(buf, sizeof(buf), "< %.1fx >", t.brakeMult);
+            rows.push_back({"Brakes & Handbrake", buf, std::fabs(t.brakeMult - 1.0f) > 0.05f ? PillKind::On : PillKind::Accent, false,
+                            "Scales live WheelCarHandling fBrakeForce and fHandBrakeForce (0.3x to 4.0x)."});
+            std::snprintf(buf, sizeof(buf), "< %.2fx >", t.steeringMult);
+            rows.push_back({"Steering Angle", buf, std::fabs(t.steeringMult - 1.0f) > 0.02f ? PillKind::On : PillKind::Accent, false,
+                            "Scales live WheelCarHandling fSteeringLock (0.50x to 2.00x) for sharper drift/track steering."});
+            std::snprintf(buf, sizeof(buf), "< %.1fx >", t.powerMult);
+            rows.push_back({"Drive Power", buf, std::fabs(t.powerMult - 1.0f) > 0.05f ? PillKind::On : PillKind::Accent, false,
+                            "Scales engine torque multiplier (0.5x to 12.0x) via native cheat power."});
+            std::snprintf(buf, sizeof(buf), "< %+.0f%% >", t.topSpeedPct);
+            rows.push_back({"Top Speed Boost", buf, std::fabs(t.topSpeedPct) > 0.5f ? PillKind::On : PillKind::Accent, false,
+                            "Adjusts top speed modifier (-50% to +100%) via MODIFY_VEHICLE_TOP_SPEED."});
+            std::snprintf(buf, sizeof(buf), "< %+.2fm >", t.suspensionRaiseDelta);
+            rows.push_back({"Suspension / Ride Height", buf, std::fabs(t.suspensionRaiseDelta) > 0.005f ? PillKind::On : PillKind::Accent, false,
+                            "Lowers (stance) or lifts SuspensionHandling fSuspensionRaise (-0.15m to +0.25m)."});
+            std::snprintf(buf, sizeof(buf), "< %+d >", t.gearDelta);
+            rows.push_back({"Gears Offset", buf, t.gearDelta != 0 ? PillKind::On : PillKind::Accent, false,
+                            "Adjusts Drivetrain top gear count (-2 to +4 gears, clamped 1..10)."});
+            rows.push_back({"Reset Car to Stock", "RESET", PillKind::Off, false,
+                            "Restores every saved stock CHandlingData value on the current vehicle."});
+            break;
+        }
+
+        case AsiPage::StarRadio: {
+            breadcrumb = "VEHICLES  >  STAR RADIO";
+            const auto& r = engine.Radio();
+            const size_t tc = r.TrackCount();
+            const std::string curTrack = r.CurrentTrackName();
+            rows.push_back({"Radio Mode", std::string("< ") + StarRadioModeName(r.Mode()) + " >",
+                            r.Mode() != StarRadioMode::Off ? PillKind::On : PillKind::Off, false,
+                            "Off, In Vehicle (auto-plays in cars, pauses on exit), or Everywhere (plays on foot too)."});
+            rows.push_back({"Play / Pause", r.IsPlaying() ? "PLAYING" : (r.IsPaused() ? "PAUSED" : "STOPPED"),
+                            r.IsPlaying() ? PillKind::On : PillKind::Accent, false,
+                            curTrack.empty() ? "Drop MP3/WAV/M4A/WMA/FLAC songs into mods\\Star\\radio\\ and click Refresh."
+                                             : ("Now Playing: " + curTrack)});
+            rows.push_back({"Next Track", "NEXT", PillKind::Accent, false, "Skips forward to the next song in your Star Radio folder."});
+            rows.push_back({"Previous Track", "PREV", PillKind::Accent, false, "Goes back to the previous song in your Star Radio folder."});
+            std::snprintf(buf, sizeof(buf), "< %d%% >", r.VolumePercent());
+            rows.push_back({"Station Volume", buf, PillKind::Accent, false, "Adjust Star Radio volume (0% to 100%) with LEFT / RIGHT."});
+            rows.push_back({"Shuffle Tracks", r.Shuffle() ? "ON" : "OFF", r.Shuffle() ? PillKind::On : PillKind::Off, false,
+                            "Plays songs from mods\\Star\\radio\\ in randomized order."});
+            rows.push_back({"Repeat Current Track", r.RepeatOne() ? "ON" : "OFF", r.RepeatOne() ? PillKind::On : PillKind::Off, false,
+                            "Loops the currently playing song continuously."});
+            rows.push_back({"Mute In-Game Car Radio", st.radioAutoMuteGame ? "ON" : "OFF",
+                            st.radioAutoMuteGame ? PillKind::On : PillKind::Off, false,
+                            "Automatically silences GTA VI's built-in car radio whenever Star Radio is playing in a vehicle."});
+            rows.push_back({"Refresh Radio Folder", "SCAN", PillKind::Accent, false,
+                            "Rescans mods\\Star\\radio\\ for newly downloaded songs."});
+            std::snprintf(buf, sizeof(buf), "%zu >", tc);
+            rows.push_back({"Browse Tracks", buf, PillKind::Submenu, false,
+                            "Pick any downloaded song in mods\\Star\\radio\\ to play immediately."});
+            break;
+        }
+
+        case AsiPage::StarRadioTracks: {
+            breadcrumb = "STAR RADIO  >  TRACKS";
+            const auto tracks = engine.Radio().Tracks();
+            const size_t curIdx = engine.Radio().CurrentTrackIndex();
+            const bool playing = engine.Radio().IsPlaying();
+            if (tracks.empty()) {
+                rows.push_back({"No songs in mods\\Star\\radio\\", "EMPTY", PillKind::Muted, false,
+                                "Place .mp3, .wav, .m4a, .wma, or .flac files into mods\\Star\\radio\\ and choose Refresh."});
+            } else {
+                for (size_t i = 0; i < tracks.size(); ++i) {
+                    const bool isCur = playing && (i == curIdx);
+                    rows.push_back({tracks[i].displayName, isCur ? "PLAYING" : "PLAY",
+                                    isCur ? PillKind::On : PillKind::Accent, false,
+                                    "Press ENTER to play immediately. LEFT/RIGHT page-jumps."});
+                }
+            }
+            break;
+        }
 
         case AsiPage::VehCategories:
             breadcrumb = "VEHICLES  >  SPAWNER";
@@ -631,6 +779,8 @@ struct StarAsiApp {
             rows.push_back({"Weapons Armory", buf, PillKind::Submenu, false, "Browse all verified GTA VI weapons, throwables & gadgets by category."});
             std::snprintf(buf, sizeof(buf), "%zu >", equipment.totalItems);
             rows.push_back({"Equipment & Gear", buf, PillKind::Submenu, false, "Give Parachute, Lockpick, Jammers, Kits, Ammo Packs, Supplies & more."});
+            rows.push_back({"Saved Weapons Wheel", "5 >", PillKind::Submenu, false,
+                            "Customize, save, and apply 5 persistent Weapon Wheel loadout presets to your character."});
             rows.push_back({"Silent Aim",
                             st.silentAimMode != SilentAimMode::Off
                                 ? (std::string(StarNativeEngine::SilentAimPartName(st.silentAimPart)) + " >")
@@ -639,10 +789,57 @@ struct StarAsiApp {
                             "Redirect shots to NPCs inside an adjustable FOV cone (Head, Chest, Arms, or Legs)."});
             rows.push_back({"Refill All Ammo", "FILL", PillKind::Accent, false, "Tops up ammunition for your active and carried weapons."});
             rows.push_back({"Infinite Clip (No Reload)", st.infAmmoClip ? "ON" : "OFF", st.infAmmoClip ? PillKind::On : PillKind::Off, false, "Disables magazine consumption so you never need to reload."});
-            rows.push_back({"Special Impact Gun", std::string("< ") + StarNativeEngine::ImpactModeName(st.impactMode) + " >",
+            rows.push_back({"Bullet Modifiers", std::string("< ") + StarNativeEngine::ImpactModeName(st.impactMode) + " >",
                             st.impactMode != ImpactGunMode::Off ? PillKind::On : PillKind::Off, false,
-                            "Cycle Explosive, Incendiary, Teleport Gun, Delete Gun, or Force Gun with LEFT / RIGHT."});
+                            "Explosive, Incendiary, Fire Pool, Shock/EMP, Ragdoll Launch, One-Shot Kill, Heal Shot, Teleport, Delete & Force bullets."});
             break;
+
+        case AsiPage::SavedWheel: {
+            breadcrumb = "WEAPONS  >  SAVED WHEEL";
+            for (size_t i = 0; i < kLoadoutSlotCount; ++i) {
+                const auto& slot = engine.Loadouts().Slot(i);
+                std::snprintf(buf, sizeof(buf), "%zu >", slot.weapons.size());
+                rows.push_back({slot.name, buf, PillKind::Submenu, false,
+                                "Press ENTER to apply, capture, or customize weapons in " + slot.name + " (saved to star_loadouts.ini)."});
+            }
+            break;
+        }
+
+        case AsiPage::SavedWheelSlot: {
+            const size_t slotIdx = (f.idxA < kLoadoutSlotCount) ? f.idxA : 0;
+            const auto& slot = engine.Loadouts().Slot(slotIdx);
+            breadcrumb = "SAVED WHEEL  >  " + ToUpperAscii(slot.name);
+            std::snprintf(buf, sizeof(buf), "%zu GUNS", slot.weapons.size());
+            rows.push_back({"Apply Preset to Character", buf, slot.weapons.empty() ? PillKind::Muted : PillKind::On, false,
+                            "Replaces your character's weapon wheel with the saved weapons in this preset and refills ammo."});
+            rows.push_back({"Capture Current Wheel", "SAVE", PillKind::Accent, false,
+                            "Snapshots every weapon currently on your character's wheel into this preset slot."});
+            rows.push_back({"Customize Weapons in Slot", "EDIT >", PillKind::Submenu, false,
+                            "Toggle individual weapons from the Armory ON or OFF inside this preset (max 16)."});
+            for (int ti = 0; ti < LoadoutBuiltInTemplateCount(); ++ti) {
+                rows.push_back({std::string("Template: ") + LoadoutBuiltInTemplateName(ti), "LOAD", PillKind::Accent, false,
+                                "Populates this slot with the built-in " + std::string(LoadoutBuiltInTemplateName(ti)) + " preset."});
+            }
+            rows.push_back({"Clear Slot", "CLEAR", PillKind::Off, false, "Removes all saved weapons from this preset slot."});
+            break;
+        }
+
+        case AsiPage::SavedWheelEdit: {
+            EnsureValidWeaponsFiltered();
+            const size_t slotIdx = (f.idxA < kLoadoutSlotCount) ? f.idxA : 0;
+            const auto& slot = engine.Loadouts().Slot(slotIdx);
+            breadcrumb = "EDIT SLOT  >  " + ToUpperAscii(slot.name);
+            if (validWeapons.empty()) {
+                rows.push_back({"No weapons loaded", "N/A", PillKind::Muted, false, "Ensure mods\\Star\\weapons.txt is present."});
+            } else {
+                for (const auto& w : validWeapons) {
+                    const bool inSlot = engine.Loadouts().SlotContainsWeapon(slotIdx, w.hash);
+                    rows.push_back({w.name, inSlot ? "IN" : "ADD", inSlot ? PillKind::On : PillKind::Off, false,
+                                    "Press ENTER to toggle in preset (" + std::to_string(slot.weapons.size()) + "/16). LEFT/RIGHT page-jumps."});
+                }
+            }
+            break;
+        }
 
         case AsiPage::WeaponCategories:
             breadcrumb = "WEAPONS  >  ARMORY";
@@ -803,6 +1000,16 @@ struct StarAsiApp {
 
         case AsiPage::World:
             breadcrumb = "STAR  >  WORLD";
+            rows.push_back({"Sandbox Powers", engine.Sandbox().AnyActive() ? "ON >" : ">", PillKind::Submenu, false,
+                            "Tornado Spawner, Black Hole, Vehicle Gun, Super Punch, Meteor Shower & Telekinesis."});
+            {
+                const size_t bc = engine.Blips().ActiveBlipCount();
+                std::snprintf(buf, sizeof(buf), "%zu >", bc);
+                rows.push_back({"Minimap Blips", buf, PillKind::Submenu, false,
+                                "Toggle map blips for Fight Clubs, Banks & Vaults, Airports, Gun Shops & Vice Landmarks."});
+            }
+            rows.push_back({"Open Nearest Vault", "OPEN", PillKind::Accent, false,
+                            "Removes key/lock restrictions and opens the closest vault or locked door within 25m."});
             std::snprintf(buf, sizeof(buf), "< %02d:00 >", st.clockHour);
             rows.push_back({"Time of Day (Hour)", buf, PillKind::Accent, false, "Step the clock backward/forward by 1 hour with LEFT / RIGHT."});
             rows.push_back({"Pause Clock", st.pauseClock ? "ON" : "OFF", st.pauseClock ? PillKind::On : PillKind::Off, false, "Freezes the in-game time of day."});
@@ -815,6 +1022,58 @@ struct StarAsiApp {
             rows.push_back({"Game Speed (Slow-Mo)", buf, st.timeScale < 0.99f ? PillKind::On : PillKind::Accent, false, "Step world time scale (100% down to 10%) with LEFT / RIGHT."});
             rows.push_back({"Clear Nearby Area", "CLEAR", PillKind::Accent, false, "Clears nearby traffic, debris, and peds within 85 meters."});
             break;
+
+        case AsiPage::Sandbox: {
+            breadcrumb = "WORLD  >  SANDBOX";
+            const auto& sb = engine.Sandbox();
+            rows.push_back({"Tornado Spawner", sb.tornadoActive ? "ACTIVE" : "OFF",
+                            sb.tornadoActive ? PillKind::On : PillKind::Off, false,
+                            "Spawns a roaming swirling vortex ahead of you that lifts nearby vehicles and peds."});
+            std::snprintf(buf, sizeof(buf), "< %.0f >", sb.tornadoStrength);
+            rows.push_back({"Tornado Strength", buf, PillKind::Accent, false, "Adjust vortex pull & lift force with LEFT / RIGHT."});
+            rows.push_back({"Black Hole", sb.blackHoleActive ? "ACTIVE" : "OFF",
+                            sb.blackHoleActive ? PillKind::On : PillKind::Off, false,
+                            "Spawns a floating singularity that sucks nearby vehicles and peds into orbit."});
+            rows.push_back({"Black Hole Shockwave", "BLAST", sb.blackHoleActive ? PillKind::Accent : PillKind::Muted, false,
+                            "Detonates the active Black Hole outward, blasting every captured entity away."});
+            rows.push_back({"Vehicle Gun", sb.vehicleGunActive ? "ON" : "OFF",
+                            sb.vehicleGunActive ? PillKind::On : PillKind::Off, false,
+                            "Firing any gun launches vehicles forward from your barrel (8-vehicle ring buffer)."});
+            rows.push_back({"Vehicle Gun Model", std::string("< ") + sb.CurrentVehicleGunLabel() + " >",
+                            PillKind::Accent, false, "Cycle 9 fun vehicle gun models (Banshee, Tempesta, Emerus, Bus, Tank, Caddy...) with LEFT / RIGHT."});
+            rows.push_back({"Super Punch", sb.superPunchActive ? "ON" : "OFF",
+                            sb.superPunchActive ? PillKind::On : PillKind::Off, false,
+                            "Unarmed and melee hits send targets flying with massive ragdoll knockback."});
+            rows.push_back({"Meteor Shower", sb.meteorShowerActive ? "ON" : "OFF",
+                            sb.meteorShowerActive ? PillKind::On : PillKind::Off, false,
+                            "Rains fiery meteor strikes around your position (safe 10m inner deadzone)."});
+            rows.push_back({"Meteor Intensity", std::string("< ") + sb.MeteorIntensityLabel() + " >",
+                            PillKind::Accent, false, "Cycle Light, Heavy, or Apocalypse meteor strike cadence with LEFT / RIGHT."});
+            rows.push_back({"Telekinesis", sb.telekinesisActive ? "ON" : "OFF",
+                            sb.telekinesisActive ? PillKind::On : PillKind::Off, false,
+                            "Aim & press E / RMB (or RB+Y) to grab & levitate vehicles/peds, Q/R to pull/push, LMB/F to throw!"});
+            rows.push_back({"Clear All Sandbox", "STOP ALL", PillKind::Off, false,
+                            "Disables all active Sandbox powers and deletes spawned Vehicle Gun cars."});
+            break;
+        }
+
+        case AsiPage::MinimapBlips: {
+            breadcrumb = "WORLD  >  MINIMAP BLIPS";
+            const auto& bl = engine.Blips();
+            for (int ci = 0; ci < static_cast<int>(BlipCategory::Count); ++ci) {
+                const auto cat = static_cast<BlipCategory>(ci);
+                const bool on = bl.IsCategoryEnabled(cat);
+                const size_t cnt = on ? bl.ActiveBlipCount(cat) : bl.PlannedPoints(cat).size();
+                std::snprintf(buf, sizeof(buf), "%s (%zu)", on ? "ON" : "OFF", cnt);
+                rows.push_back({BlipCategoryName(cat), buf, on ? PillKind::On : PillKind::Off, false,
+                                std::string("Toggle map & minimap blips for ") + BlipCategoryName(cat) + " (capped cleanly at 64 total)."});
+            }
+            rows.push_back({"Enable All Blip Categories", "ALL ON", PillKind::Accent, false,
+                            "Places blips for all 5 POI categories across Leonida."});
+            rows.push_back({"Clear All Minimap Blips", "CLEAR", bl.ActiveBlipCount() > 0 ? PillKind::Off : PillKind::Muted, false,
+                            "Removes every Star minimap blip cleanly with zero leaked handles."});
+            break;
+        }
 
         case AsiPage::WeatherList:
             breadcrumb = "WORLD  >  WEATHER";
@@ -837,7 +1096,7 @@ struct StarAsiApp {
             const auto& pal = GetStarTheme(settings.theme);
             const std::string themeLabel = "< " + WideToUtf8(pal.displayName) + " >";
             rows = {
-                {"Theme", themeLabel, PillKind::Accent, false, "Use Left or Right to preview all six themes. Your choice is saved automatically."},
+                {"Theme", themeLabel, PillKind::Accent, false, "Use Left or Right to preview all seven themes (including Kerosene Amber). Saved automatically."},
                 {"Remember Options", settings.rememberOptions ? "ON" : "OFF", settings.rememberOptions ? PillKind::On : PillKind::Off, false,
                  "Saves theme, God Mode, FOV, and NoClip speed to mods\\Star\\star_settings.ini."},
                 {"Replay Startup Intro", "PLAY", PillKind::Accent, false, "Replays the smooth Star startup animation right now."},
@@ -887,11 +1146,15 @@ struct StarAsiApp {
         const bool A = nav.select;
         if (!A && !L && !R) return;
         // Browsing a long catalog never changes the list itself.
-        if (f.page == AsiPage::Player || f.page == AsiPage::Camera ||
-            f.page == AsiPage::Vehicles || f.page == AsiPage::Weapons ||
-            f.page == AsiPage::SilentAim || f.page == AsiPage::FightClubMma ||
-            f.page == AsiPage::StatsProfile ||
+        if (f.page == AsiPage::Player || f.page == AsiPage::Bodyguards ||
+            f.page == AsiPage::Camera || f.page == AsiPage::Vehicles ||
+            f.page == AsiPage::HandlingTuner || f.page == AsiPage::StarRadio ||
+            f.page == AsiPage::StarRadioTracks || f.page == AsiPage::Weapons ||
+            f.page == AsiPage::SavedWheel || f.page == AsiPage::SavedWheelSlot ||
+            f.page == AsiPage::SavedWheelEdit || f.page == AsiPage::SilentAim ||
+            f.page == AsiPage::FightClubMma || f.page == AsiPage::StatsProfile ||
             f.page == AsiPage::SavedSpots || f.page == AsiPage::World ||
+            f.page == AsiPage::Sandbox || f.page == AsiPage::MinimapBlips ||
             f.page == AsiPage::WeatherList || f.page == AsiPage::Settings)
             cache.dirty = true;
         StarAsiState& st = engine.State();
@@ -909,23 +1172,60 @@ struct StarAsiApp {
 
         case AsiPage::Player:
             if (sel == 0 && A) { engine.SetGodMode(!st.godMode); SaveSettings(); }
-            else if (sel == 1 && A) { engine.SetNoClip(!st.noClip); }
-            else if (sel == 2 && (L || R)) { engine.AdjustNoClipSpeed(L ? -4.0f : +4.0f); SaveSettings(); }
-            else if (sel == 3 && A) { engine.SetNoRagdoll(!st.noRagdoll); }
-            else if (sel == 4 && A) { engine.SetInfStamina(!st.infStamina); }
-            else if (sel == 5 && A) { engine.SetUnlimitedFocus(!st.unlimitedFocus); }
-            else if (sel == 6 && (L || R)) { engine.AdjustRunSpeed(L ? -0.5f : +0.5f); }
-            else if (sel == 7 && A) { engine.SetNeverWanted(!st.neverWanted); }
-            else if (sel == 8) {
+            else if (sel == 1 && A) { engine.SetStayingAlive(!st.stayingAlive); }
+            else if (sel == 2 && A) { engine.SetNoClip(!st.noClip); }
+            else if (sel == 3 && (L || R)) { engine.AdjustNoClipSpeed(L ? -4.0f : +4.0f); SaveSettings(); }
+            else if (sel == 4 && A) { engine.SetNoRagdoll(!st.noRagdoll); }
+            else if (sel == 5 && A) { engine.SetInfStamina(!st.infStamina); }
+            else if (sel == 6 && A) { engine.SetUnlimitedFocus(!st.unlimitedFocus); }
+            else if (sel == 7 && (L || R)) { engine.AdjustRunSpeed(L ? -0.5f : +0.5f); }
+            else if (sel == 8 && A) { engine.SetNeverWanted(!st.neverWanted); }
+            else if (sel == 9) {
                 if (A) engine.ClearWantedNow();
                 else if (L) engine.SetWantedStars(st.wantedLevel - 1);
                 else if (R) engine.SetWantedStars(st.wantedLevel + 1);
             }
-            else if (sel == 9 && A) { engine.SetInvisible(!st.invisible); }
-            else if (sel == 10 && A) { engine.HealAndCleanNow(); }
-            else if (sel == 11 && A) { Push(AsiPage::FightClubMma); }
-            else if (sel == 12 && A) { engine.RefreshCharacterTelemetry(); Push(AsiPage::StatsProfile); }
+            else if (sel == 10 && A) { engine.ClearPoliceIdentityNow(); }
+            else if (sel == 11 && A) { engine.SetInvisible(!st.invisible); }
+            else if (sel == 12 && A) { engine.HealAndCleanNow(); }
+            else if (sel == 13 && A) { Push(AsiPage::Bodyguards); }
+            else if (sel == 14 && A) { Push(AsiPage::FightClubMma); }
+            else if (sel == 15 && A) { engine.RefreshCharacterTelemetry(); Push(AsiPage::StatsProfile); }
             break;
+
+        case AsiPage::Bodyguards: {
+            std::string msg;
+            if (sel == 0 && A) {
+                const bool ok = engine.Bodyguards().SpawnBodyguard(&msg);
+                if (!msg.empty()) engine.SetBanner(msg, ok);
+            } else if (sel == 1 && A) {
+                const int n = engine.Bodyguards().SpawnSquad(4, &msg);
+                if (!msg.empty()) engine.SetBanner(msg, n > 0);
+            } else if (sel == 2 && A) {
+                engine.Bodyguards().DismissAll(&msg);
+                if (!msg.empty()) engine.SetBanner(msg, true);
+            } else if (sel == 3 && (A || L || R)) {
+                engine.Bodyguards().StepModelPreset(L ? -1 : +1);
+                engine.SetBanner(std::string("Guard Preset: ") + BodyguardModelPresetName(engine.Bodyguards().Config().modelPreset));
+            } else if (sel == 4 && (A || L || R)) {
+                engine.Bodyguards().StepWeaponPreset(L ? -1 : +1);
+                engine.SetBanner(std::string("Guard Loadout: ") + BodyguardWeaponPresetName(engine.Bodyguards().Config().weaponPreset));
+            } else if (sel == 5 && (A || L || R)) {
+                engine.Bodyguards().StepCombatMode(L ? -1 : +1);
+                engine.SetBanner(std::string("Guard Stance: ") + BodyguardCombatModeName(engine.Bodyguards().Config().combatMode));
+            } else if (sel == 6 && (A || L || R)) {
+                const bool on = !engine.Bodyguards().Config().bodyguardGodMode;
+                engine.Bodyguards().SetGodMode(on);
+                engine.SetToggle("Bodyguard God Mode", on);
+            } else if (sel == 7 && A) {
+                const int n = engine.Bodyguards().HealAndRearmAll(&msg);
+                if (!msg.empty()) engine.SetBanner(msg, n > 0);
+            } else if (sel == 8 && A) {
+                const int n = engine.Bodyguards().TeleportAllToPlayer(&msg);
+                if (!msg.empty()) engine.SetBanner(msg, n > 0);
+            }
+            break;
+        }
 
         case AsiPage::FightClubMma:
             if (sel == 0 && (A || L || R)) engine.SetMmaEnabled(!st.mmaEnabled);
@@ -979,16 +1279,99 @@ struct StarAsiApp {
 
         case AsiPage::Vehicles:
             if (sel == 0 && A) Push(AsiPage::VehCategories);
-            else if (sel == 1 && A) { st.vehSpawnInside = !st.vehSpawnInside; engine.SetToggle("Spawn Inside", st.vehSpawnInside); }
-            else if (sel == 2 && A) { st.vehDespawnPrev = !st.vehDespawnPrev; engine.SetToggle("Despawn Previous", st.vehDespawnPrev); }
-            else if (sel == 3 && A) engine.RepairAndWashVehicle();
-            else if (sel == 4 && A) engine.SetVehIndestructible(!st.vehIndestructible);
-            else if (sel == 5 && A) engine.SetVehAutoRepair(!st.vehAutoRepair);
-            else if (sel == 6 && A) engine.SetVehSeatbelt(!st.vehSeatbelt);
-            else if (sel == 7 && (L || R)) engine.AdjustVehiclePower(L ? -1.0f : +1.0f);
-            else if (sel == 8 && A) engine.BoostVehicleForward();
-            else if (sel == 9 && A) engine.FlipVehicleUpright();
-            else if (sel == 10 && A) engine.DeleteCurrentVehicle();
+            else if (sel == 1 && A) Push(AsiPage::HandlingTuner);
+            else if (sel == 2 && A) Push(AsiPage::StarRadio);
+            else if (sel == 3 && A) {
+                const Vehicle v = engine.GetCurrentPlayerVehicle();
+                const bool on = !engine.Handling().IsVehicleArmorEnabled();
+                std::string msg;
+                engine.Handling().SetVehicleArmor(v, on, &msg);
+                engine.SetToggle("Vehicle Armor", on);
+            }
+            else if (sel == 4 && A) { st.vehSpawnInside = !st.vehSpawnInside; engine.SetToggle("Spawn Inside", st.vehSpawnInside); }
+            else if (sel == 5 && A) { st.vehDespawnPrev = !st.vehDespawnPrev; engine.SetToggle("Despawn Previous", st.vehDespawnPrev); }
+            else if (sel == 6 && A) engine.RepairAndWashVehicle();
+            else if (sel == 7 && A) engine.SetVehIndestructible(!st.vehIndestructible);
+            else if (sel == 8 && A) engine.SetVehAutoRepair(!st.vehAutoRepair);
+            else if (sel == 9 && A) engine.SetVehSeatbelt(!st.vehSeatbelt);
+            else if (sel == 10 && (L || R)) engine.AdjustVehiclePower(L ? -1.0f : +1.0f);
+            else if (sel == 11 && A) engine.BoostVehicleForward();
+            else if (sel == 12 && A) engine.FlipVehicleUpright();
+            else if (sel == 13 && A) engine.DeleteCurrentVehicle();
+            break;
+
+        case AsiPage::HandlingTuner: {
+            const Vehicle v = engine.GetCurrentPlayerVehicle();
+            std::string msg;
+            bool ok = true;
+            if (sel == 0 && (A || L || R)) {
+                ok = engine.Handling().StepPreset(v, L ? -1 : +1, &msg);
+            } else if (sel == 1 && (A || L || R)) {
+                ok = engine.Handling().StepSurfaceGrip(v, L ? -1 : +1, &msg);
+            } else if (sel == 2 && (A || L || R)) {
+                const bool on = !engine.Handling().Tuning().reduceGrip;
+                (void)engine.Handling().SetReduceGrip(v, on, &msg);
+                engine.SetToggle("Drift Slip", on);
+                break;
+            } else if (sel == 3 && (L || R)) {
+                ok = engine.Handling().AdjustMassMult(v, L ? -0.1f : +0.1f, &msg);
+            } else if (sel == 4 && (L || R)) {
+                ok = engine.Handling().AdjustBrakeMult(v, L ? -0.2f : +0.2f, &msg);
+            } else if (sel == 5 && (L || R)) {
+                ok = engine.Handling().AdjustSteeringMult(v, L ? -0.05f : +0.05f, &msg);
+            } else if (sel == 6 && (L || R)) {
+                ok = engine.Handling().AdjustPowerMult(v, L ? -0.5f : +0.5f, &msg);
+            } else if (sel == 7 && (L || R)) {
+                ok = engine.Handling().AdjustTopSpeedPct(v, L ? -10.0f : +10.0f, &msg);
+            } else if (sel == 8 && (L || R)) {
+                ok = engine.Handling().AdjustSuspensionRaise(v, L ? -0.02f : +0.02f, &msg);
+            } else if (sel == 9 && (L || R)) {
+                ok = engine.Handling().AdjustGearDelta(v, L ? -1 : +1, &msg);
+            } else if (sel == 10 && A) {
+                ok = engine.Handling().ResetCurrentVehicleToStock(v, &msg);
+            }
+            if (!msg.empty()) engine.SetBanner(msg, ok);
+            break;
+        }
+
+        case AsiPage::StarRadio:
+            if (sel == 0 && (A || L || R)) {
+                engine.Radio().StepMode(L ? -1 : +1);
+                engine.SetBanner(std::string("Star Radio: ") + StarRadioModeName(engine.Radio().Mode()));
+            } else if (sel == 1 && A) {
+                engine.Radio().TogglePlayPause();
+                engine.SetBanner(engine.Radio().IsPaused() ? "Star Radio: Paused" : "Star Radio: Playing");
+            } else if (sel == 2 && A) {
+                engine.Radio().NextTrack();
+            } else if (sel == 3 && A) {
+                engine.Radio().PrevTrack();
+            } else if (sel == 4 && (L || R)) {
+                engine.Radio().AdjustVolume(L ? -5 : +5);
+            } else if (sel == 5 && (A || L || R)) {
+                engine.Radio().ToggleShuffle();
+                engine.SetToggle("Radio Shuffle", engine.Radio().Shuffle());
+            } else if (sel == 6 && (A || L || R)) {
+                engine.Radio().ToggleRepeatOne();
+                engine.SetToggle("Radio Repeat", engine.Radio().RepeatOne());
+            } else if (sel == 7 && (A || L || R)) {
+                engine.SetRadioAutoMuteGame(!st.radioAutoMuteGame);
+            } else if (sel == 8 && A) {
+                engine.Radio().RefreshTracks();
+                engine.SetBanner("Rescanning mods\\Star\\radio\\...", true);
+            } else if (sel == 9 && A) {
+                Push(AsiPage::StarRadioTracks);
+            }
+            break;
+
+        case AsiPage::StarRadioTracks:
+            if (L) { f.sel = std::max(0, f.sel - kMaxVisible); ClampFrame(count); }
+            else if (R) { f.sel = std::min(count - 1, f.sel + kMaxVisible); ClampFrame(count); }
+            else if (A && static_cast<size_t>(sel) < engine.Radio().TrackCount()) {
+                if (engine.Radio().Mode() == StarRadioMode::Off) {
+                    engine.Radio().SetMode(StarRadioMode::Everywhere);
+                }
+                engine.Radio().SelectTrack(static_cast<size_t>(sel));
+            }
             break;
 
         case AsiPage::VehCategories:
@@ -1011,10 +1394,63 @@ struct StarAsiApp {
         case AsiPage::Weapons:
             if (sel == 0 && A) Push(AsiPage::WeaponCategories);
             else if (sel == 1 && A) Push(AsiPage::EquipCategories);
-            else if (sel == 2 && A) Push(AsiPage::SilentAim);
-            else if (sel == 3 && A) engine.RefillAmmoNow(validWeapons);
-            else if (sel == 4 && A) engine.SetInfAmmoClip(!st.infAmmoClip);
-            else if (sel == 5 && (L || R || A)) engine.StepImpactMode(L ? -1 : +1);
+            else if (sel == 2 && A) Push(AsiPage::SavedWheel);
+            else if (sel == 3 && A) Push(AsiPage::SilentAim);
+            else if (sel == 4 && A) engine.RefillAmmoNow(validWeapons);
+            else if (sel == 5 && A) engine.SetInfAmmoClip(!st.infAmmoClip);
+            else if (sel == 6 && (L || R || A)) engine.StepImpactMode(L ? -1 : +1);
+            break;
+
+        case AsiPage::SavedWheel:
+            if (A && sel >= 0 && static_cast<size_t>(sel) < kLoadoutSlotCount) {
+                Push(AsiPage::SavedWheelSlot, static_cast<size_t>(sel));
+            }
+            break;
+
+        case AsiPage::SavedWheelSlot: {
+            EnsureValidWeaponsFiltered();
+            const size_t slotIdx = (f.idxA < kLoadoutSlotCount) ? f.idxA : 0;
+            const int tmplCount = LoadoutBuiltInTemplateCount();
+            if (sel == 0 && A) {
+                std::string msg;
+                const bool ok = engine.Loadouts().ApplySlotToPed(PLAYER::PLAYER_PED_ID(), slotIdx, &validWeapons, &msg);
+                if (!msg.empty()) engine.SetBanner(msg, ok);
+            } else if (sel == 1 && A) {
+                std::string msg;
+                const size_t n = engine.Loadouts().CaptureCurrentWheel(PLAYER::PLAYER_PED_ID(), validWeapons, slotIdx, &msg);
+                (void)engine.Loadouts().SaveToFile(loadoutsPath);
+                if (!msg.empty()) engine.SetBanner(msg, n > 0);
+            } else if (sel == 2 && A) {
+                Push(AsiPage::SavedWheelEdit, slotIdx);
+            } else if (A && sel >= 3 && sel < 3 + tmplCount) {
+                const int ti = sel - 3;
+                const int n = engine.Loadouts().LoadBuiltInPreset(slotIdx, ti, validWeapons);
+                (void)engine.Loadouts().SaveToFile(loadoutsPath);
+                engine.SetBanner(std::string("Loaded ") + LoadoutBuiltInTemplateName(ti) +
+                                 " (" + std::to_string(n) + " weapons)", n > 0);
+            } else if (A && sel == 3 + tmplCount) {
+                engine.Loadouts().ClearSlot(slotIdx);
+                (void)engine.Loadouts().SaveToFile(loadoutsPath);
+                engine.SetBanner("Cleared " + engine.Loadouts().Slot(slotIdx).name, true);
+            }
+            break;
+        }
+
+        case AsiPage::SavedWheelEdit:
+            EnsureValidWeaponsFiltered();
+            if (L) { f.sel = std::max(0, f.sel - kMaxVisible); ClampFrame(count); }
+            else if (R) { f.sel = std::min(count - 1, f.sel + kMaxVisible); ClampFrame(count); }
+            else if (A && static_cast<size_t>(sel) < validWeapons.size()) {
+                const size_t slotIdx = (f.idxA < kLoadoutSlotCount) ? f.idxA : 0;
+                bool added = false;
+                const auto& w = validWeapons[static_cast<size_t>(sel)];
+                if (engine.Loadouts().ToggleWeaponInSlot(slotIdx, w, &added)) {
+                    (void)engine.Loadouts().SaveToFile(loadoutsPath);
+                    engine.SetBanner((added ? "Added to wheel: " : "Removed from wheel: ") + w.name, true);
+                } else {
+                    engine.SetBanner("Slot full (max 16 weapons)", false);
+                }
+            }
             break;
 
         case AsiPage::WeaponCategories:
@@ -1141,16 +1577,73 @@ struct StarAsiApp {
             break;
 
         case AsiPage::World:
-            if (sel == 0 && (L || R)) engine.StepClockHour(L ? -1 : +1);
-            else if (sel == 1 && A) engine.SetPauseClock(!st.pauseClock);
-            else if (sel == 2 && A) engine.SetClockPreset(6, 30, "Sunrise");
-            else if (sel == 3 && A) engine.SetClockPreset(12, 0, "Noon");
-            else if (sel == 4 && A) engine.SetClockPreset(19, 0, "Vice Sunset");
-            else if (sel == 5 && A) engine.SetClockPreset(0, 0, "Midnight");
-            else if (sel == 6 && A) Push(AsiPage::WeatherList);
-            else if (sel == 7 && (L || R)) engine.StepTimeScale(L ? -1 : +1);
-            else if (sel == 8 && A) engine.ClearNearbyArea();
+            if (sel == 0 && A) Push(AsiPage::Sandbox);
+            else if (sel == 1 && A) Push(AsiPage::MinimapBlips);
+            else if (sel == 2 && A) engine.OpenNearestVaultNow();
+            else if (sel == 3 && (L || R)) engine.StepClockHour(L ? -1 : +1);
+            else if (sel == 4 && A) engine.SetPauseClock(!st.pauseClock);
+            else if (sel == 5 && A) engine.SetClockPreset(6, 30, "Sunrise");
+            else if (sel == 6 && A) engine.SetClockPreset(12, 0, "Noon");
+            else if (sel == 7 && A) engine.SetClockPreset(19, 0, "Vice Sunset");
+            else if (sel == 8 && A) engine.SetClockPreset(0, 0, "Midnight");
+            else if (sel == 9 && A) Push(AsiPage::WeatherList);
+            else if (sel == 10 && (L || R)) engine.StepTimeScale(L ? -1 : +1);
+            else if (sel == 11 && A) engine.ClearNearbyArea();
             break;
+
+        case AsiPage::Sandbox: {
+            auto& sb = engine.Sandbox();
+            if (sel == 0 && (A || L || R)) {
+                const bool on = sb.ToggleTornado();
+                engine.SetToggle("Tornado Spawner", on);
+            } else if (sel == 1 && (L || R)) {
+                sb.AdjustTornadoStrength(L ? -5.0f : +5.0f);
+            } else if (sel == 2 && (A || L || R)) {
+                const bool on = sb.ToggleBlackHole();
+                engine.SetToggle("Black Hole", on);
+            } else if (sel == 3 && A) {
+                const int n = sb.ReleaseBlackHoleExplosive();
+                engine.SetBanner(sb.LastStatus().empty() ? "Black Hole Shockwave" : sb.LastStatus(), n >= 0);
+            } else if (sel == 4 && (A || L || R)) {
+                sb.SetVehicleGun(!sb.vehicleGunActive);
+                engine.SetToggle("Vehicle Gun", sb.vehicleGunActive);
+            } else if (sel == 5 && (A || L || R)) {
+                sb.StepVehicleGunModel(L ? -1 : +1);
+                engine.SetBanner(std::string("Vehicle Gun: ") + sb.CurrentVehicleGunLabel());
+            } else if (sel == 6 && (A || L || R)) {
+                sb.SetSuperPunch(!sb.superPunchActive);
+                engine.SetToggle("Super Punch", sb.superPunchActive);
+            } else if (sel == 7 && (A || L || R)) {
+                sb.SetMeteorShower(!sb.meteorShowerActive);
+                engine.SetToggle("Meteor Shower", sb.meteorShowerActive);
+            } else if (sel == 8 && (A || L || R)) {
+                sb.StepMeteorIntensity(L ? -1 : +1);
+                engine.SetBanner(std::string("Meteor Shower: ") + sb.MeteorIntensityLabel());
+            } else if (sel == 9 && (A || L || R)) {
+                sb.SetTelekinesis(!sb.telekinesisActive);
+                engine.SetToggle("Telekinesis", sb.telekinesisActive);
+            } else if (sel == 10 && A) {
+                sb.ClearAll();
+                engine.SetBanner("Cleared all Sandbox powers", true);
+            }
+            break;
+        }
+
+        case AsiPage::MinimapBlips: {
+            const int catCount = static_cast<int>(BlipCategory::Count);
+            if (sel >= 0 && sel < catCount && (A || L || R)) {
+                const auto cat = static_cast<BlipCategory>(sel);
+                const bool on = engine.Blips().ToggleCategory(cat);
+                engine.SetToggle(BlipCategoryName(cat), on);
+            } else if (sel == catCount && A) {
+                engine.Blips().EnableAll();
+                engine.SetBanner(engine.Blips().LastStatus().empty() ? "Enabled all Minimap Blips" : engine.Blips().LastStatus(), true);
+            } else if (sel == catCount + 1 && A) {
+                engine.Blips().ClearAll();
+                engine.SetBanner("Cleared all Minimap Blips", true);
+            }
+            break;
+        }
 
         case AsiPage::WeatherList:
             if (A) {
@@ -1465,17 +1958,33 @@ struct StarAsiApp {
 
     void DrawCompactPill(const StarThemePalette& th, float alpha) const {
         const auto& st = engine.State();
-        if (!st.godMode && !st.noClip && !st.fovEnabled &&
+        const bool armorOn = engine.Handling().IsVehicleArmorEnabled();
+        const bool tuneOn = engine.Handling().AnyActive() && !armorOn;
+        const bool radioOn = engine.Radio().IsPlaying();
+        const bool sandboxOn = engine.Sandbox().AnyActive();
+        const int guards = engine.Bodyguards().ActiveCount();
+        if (!st.godMode && !st.stayingAlive && !st.noClip && !st.fovEnabled &&
             st.impactMode == ImpactGunMode::Off &&
             st.silentAimMode == SilentAimMode::Off &&
-            !st.mmaEnabled && !st.autoCrimProfile && !st.autoMaxStats) return;
+            !st.mmaEnabled && !st.autoCrimProfile && !st.autoMaxStats &&
+            !armorOn && !tuneOn && !radioOn && !sandboxOn && guards <= 0) return;
         std::string label;
         auto add = [&](std::string_view item) {
             if (!label.empty()) label += "  /  ";
             label += item;
         };
         if (st.godMode) add("GOD");
+        if (st.stayingAlive) add("ALIVE");
         if (st.noClip) add("NOCLIP");
+        if (armorOn) add("ARMOR");
+        if (tuneOn) add("TUNE");
+        if (radioOn) add("RADIO");
+        if (sandboxOn) add("SANDBOX");
+        if (guards > 0) {
+            char gbuf[24]{};
+            std::snprintf(gbuf, sizeof(gbuf), "%d GUARDS", guards);
+            add(gbuf);
+        }
         if (st.mmaEnabled) add("MMA");
         if (st.autoCrimProfile) add("PROFILE");
         if (st.autoMaxStats) add("MAX STATS");
@@ -1494,6 +2003,35 @@ struct StarAsiApp {
         c.Text("STAR", 43, 21, 54, 14, th.accent1);
         c.Text(label, 103, 21, g_padHints ? 310.0f : 356.0f, g_padHints ? 12.0f : 13.0f, th.textPrimary);
         c.Text(g_padHints ? "RB + Left" : "F4", 422, 21, 79, 12, th.accent1, 2);
+    }
+
+    void DrawSandboxHud(const StarThemePalette& th) const {
+        const auto& sb = engine.Sandbox();
+        if (!sb.AnyActive()) return;
+        const auto& hud = sb.HudSnapshot();
+        auto drawMarker = [&](float sx, float sy) {
+            if (fovLockTex < 0) return;
+            constexpr float w = 24.0f / 1920.0f;
+            constexpr float h = 24.0f / 1080.0f;
+            const float x = std::clamp(sx - w * 0.5f, 0.0f, 1.0f - w);
+            const float y = std::clamp(sy - h * 0.5f, 0.0f, 1.0f - h);
+            drawImage(fovLockTex, x, y, w, h, 0.90f);
+        };
+        if (hud.tornadoActive && hud.tornadoScreenValid) drawMarker(hud.tornadoSx, hud.tornadoSy);
+        if (hud.blackHoleActive && hud.blackHoleScreenValid) drawMarker(hud.blackHoleSx, hud.blackHoleSy);
+        if (hud.tkHolding && hud.tkScreenValid) drawMarker(hud.tkSx, hud.tkSy);
+
+        if (sb.telekinesisActive && !menuOpen && !engine.State().mmaInFight) {
+            const auto& tex = themeTex[static_cast<size_t>(th.id)];
+            const Canvas c{640, 992, 0.90f};
+            c.Surface(tex.compact, 0, 0, 640, 42, th.subBarBg);
+            const char* hint = hud.tkHolding
+                ? (g_padHints ? "TK HOLDING:  LB/RB Distance   /   RT Throw   /   RB+Y Drop"
+                              : "TK HOLDING:  Q / R Distance   /   LMB / F Throw   /   E Drop")
+                : (g_padHints ? "TELEKINESIS:  Aim + RB+Y Grab Vehicle or Ped"
+                              : "TELEKINESIS:  Aim + E / RMB Grab Vehicle or Ped");
+            c.Text(hint, 16, 21, 608, 13.5f, th.textPrimary, 1);
+        }
     }
 
     void DrawSilentAimHud() const {
@@ -1601,6 +2139,7 @@ struct StarAsiApp {
         }
         if (openPhase < 0.20f) DrawCompactPill(th, 1 - Smooth(openPhase / 0.20f));
         DrawSilentAimHud();
+        DrawSandboxHud(th);
         DrawMmaHud(th);
         DrawNotice(th);
     }
@@ -1648,6 +2187,7 @@ void ScriptMain() {
 
     app.SaveSettings();
     app.engine.RestoreAll();
+    app.engine.ShutdownSubsystems();
     g_app = nullptr;
 }
 

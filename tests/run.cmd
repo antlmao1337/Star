@@ -8,6 +8,7 @@ powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $file='build\
 cl /nologo /std:c++20 /EHsc /O2 /MT /utf-8 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_CRT_SECURE_NO_WARNINGS ^
   /Ibuild\tests\inc /Isrc /Isrc\asi /Fobuild\tests\ /Febuild\tests\OverlayTests.exe ^
   tests\OverlayTests.cpp src\StarData.cpp src\asi\StarCatalog.cpp src\asi\StarNativeEngine.cpp src\asi\StarSpawner.cpp ^
+  src\asi\StarRadio.cpp src\asi\StarHandling.cpp src\asi\StarSandbox.cpp src\asi\StarBlips.cpp src\asi\StarBodyguards.cpp src\asi\StarLoadouts.cpp ^
   /link user32.lib gdi32.lib || exit /b 1
 build\tests\OverlayTests.exe
 exit /b %ERRORLEVEL%

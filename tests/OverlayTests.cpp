@@ -21,6 +21,7 @@ void blockGameInput(uint32_t){}
 uint32_t getGameVersion(){return 0;}
 void* getGameBase(){return nullptr;}
 BOOL spawnVehicle(uint64_t,Vector3,float,Vehicle*){return FALSE;}
+BOOL spawnPed(uint64_t,Vector3,float,Ped*){return FALSE;}
 void showNotification(const char*){++plain;}
 void logLine(const char*){}
 int createTexture(const char* name){
@@ -69,10 +70,10 @@ int main(){
     auto& state=app.engine.State();
     app.stack={{AsiPage::Main}};app.havePage=false;app.Frame(.016f);
     key(VK_RETURN);assert(app.visible.page==AsiPage::Player);
-    key(VK_DOWN);key(VK_DOWN);key(VK_DOWN);key(VK_RETURN);
-    assert(state.noRagdoll && state.noticeKind==NoticeKind::Enabled && app.visible.rows[3].pill=="ON");
+    key(VK_DOWN);key(VK_DOWN);key(VK_DOWN);key(VK_DOWN);key(VK_RETURN);
+    assert(state.noRagdoll && state.noticeKind==NoticeKind::Enabled && app.visible.rows[4].pill=="ON");
     key(VK_RETURN);
-    assert(!state.noRagdoll && state.noticeKind==NoticeKind::Disabled && app.visible.rows[3].pill=="OFF");
+    assert(!state.noRagdoll && state.noticeKind==NoticeKind::Disabled && app.visible.rows[4].pill=="OFF");
     key(VK_F4);assert(!app.menuOpen);for(int i=0;i<20;i++)app.Frame(.016f);
     draws=0;app.Frame(.016f);assert(draws>0);
     for(int i=0;i<140;i++)app.Frame(.016f);
@@ -86,9 +87,9 @@ int main(){
         app.DrawOverlay(.016f,GetStarTheme(app.settings.theme));
         assert(app.visible.rows.size()<=10);
     };
-    for(int t=0;t<6;t++){
+    for(int t=0;t<7;t++){
         app.settings.theme=static_cast<StarThemeId>(t);
-        for(int p=0;p<22;p++){
+        for(int p=0;p<31;p++){
             view({static_cast<AsiPage>(p)});
             int count=app.visible.total;
             for(int i=0;i<count;i++)view({static_cast<AsiPage>(p),i});
@@ -103,7 +104,7 @@ int main(){
         app.engine.SetBanner("Place a waypoint on the map first",false);notice(2);
         app.engine.SetBanner("Theme changed");notice(3);
     }
-    assert(textures.size()==116 && std::set<std::string>(textures.begin(),textures.end()).size()==116 && plain==0);
+    assert(textures.size()==131 && std::set<std::string>(textures.begin(),textures.end()).size()==131 && plain==0);
     state.statusTimer=0;int places=0;
     for(size_t r=0;r<app.locations.regions.size();r++){
         auto& region=app.locations.regions[r];
@@ -119,12 +120,12 @@ int main(){
     assert(app.visible.selected==10 && app.visible.scroll==1);key(VK_UP);
     assert(app.visible.selected==9);key(VK_PRIOR);key(VK_UP);assert(app.visible.selected==int(app.validWeapons.size())-1);
     view({AsiPage::World});state.clockHour=18;app.UpdatePage(.016f);
-    assert(app.visible.rows[0].pill=="< 18:00 >");
+    assert(app.visible.rows[3].pill=="< 18:00 >");
     view({AsiPage::Teleport});state.waypointActive=false;app.UpdatePage(.016f);
     assert(app.visible.rows[0].pill=="NO MARK");
     state.waypointActive=true;app.UpdatePage(.016f);assert(app.visible.rows[0].pill=="READY");
     view({AsiPage::Player});state.wantedLevel=4;app.UpdatePage(.016f);
-    assert(app.visible.rows[8].pill=="< 4* >");
+    assert(app.visible.rows[9].pill=="< 4* >");
 
     // Verify pure Silent Aim math + HUD draw path
     assert(std::fabs(SilentAimAngleDeg({0,0,0}, {0,1,0}, {0,10,0})) < 0.01f);
@@ -238,6 +239,60 @@ int main(){
     view({AsiPage::StatsProfile});
     assert(app.visible.total == 14);
 
-    std::cout<<"PASS 6 themes, 22 pages, "<<places<<" landmarks, 361 vehicles, 130 weapons, 60 equipment, Silent Aim, Fight Club MMA & Stats/Profile math, 116 unique texture loads\n";
+    // Verify new mega-update subsystems (pure offline math & parsers)
+    // 1. Handling Tuner presets & gear math
+    const auto drift = MakeHandlingPreset(HandlingPreset::Drift);
+    assert(drift.reduceGrip && drift.steeringMult > 1.2f && drift.surfaceGrip == SurfaceGripPreset::WetStreet);
+    const auto heavy = MakeHandlingPreset(HandlingPreset::HeavyRammer);
+    assert(heavy.massMult >= 3.0f && heavy.powerMult >= 2.0f);
+    assert(ComputeTunedGearCount(6, 2) == 8 && ComputeTunedGearCount(6, 10) == 10 && ComputeTunedGearCount(2, -5) == 1);
+    assert(SurfaceGripFrictionValue(SurfaceGripPreset::Stock) < 0.0f);
+    assert(SurfaceGripFrictionValue(SurfaceGripPreset::IceDrift) < SurfaceGripFrictionValue(SurfaceGripPreset::TrackSlicks));
+
+    // 2. Star Radio helpers
+    assert(IsSupportedRadioExtension(".mp3") && IsSupportedRadioExtension(".WAV") && !IsSupportedRadioExtension(".txt"));
+    assert(FormatRadioTrackTitle("01 - Vice_City_Nights.mp3") == "01 - Vice City Nights");
+    assert(SelectNextRadioTrackIndex(0, 5, false, false, 0) == 1);
+    assert(SelectNextRadioTrackIndex(2, 5, false, true, 0) == 2);
+    assert(VolumePercentToMciLevel(50) == 500 && VolumePercentToMciLevel(150) == 1000);
+
+    // 3. Sandbox physics math
+    const Vec3 tf = ComputeTornadoForce({5.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, 28.0f, 34.0f);
+    assert(tf.z > 0.0f && tf.y > 0.0f && tf.x < 0.0f);
+    const Vec3 bh = ComputeBlackHoleForce({10.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 36.0f, 48.0f);
+    assert(bh.x < 0.0f);
+    const Vec3 blast = ComputeBlackHoleBlastImpulse({10.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 36.0f, 48.0f);
+    assert(blast.x > 0.0f);
+    const Vec3 sp = ComputeSuperPunchImpulse({0.0f, 1.0f, 0.0f}, 42.0f);
+    assert(sp.y > 20.0f && sp.z > 5.0f);
+    assert(VehicleGunPresets().size() >= 8);
+
+    // 4. Minimap Blips category collection & caps
+    const auto fcBlips = CollectBlipPointsForCategory(app.locations, BlipCategory::FightClubs);
+    assert(fcBlips.size() == 3);
+    const auto bankBlips = CollectBlipPointsForCategory(app.locations, BlipCategory::BanksAndVaults);
+    assert(!bankBlips.empty() && bankBlips.size() <= BlipCategoryCap(BlipCategory::BanksAndVaults));
+
+    // 5. Bodyguards formation & weapon loadouts
+    const Vec3 g0 = ComputeBodyguardWorldSpawnPos({100.0f, 200.0f, 10.0f}, 0.0f, 0, 4, 2.6f);
+    assert(Distance(g0, {100.0f, 200.0f, 10.0f}) > 1.5f);
+    assert(ShouldWarpBodyguardStraggler(60.0f) && !ShouldWarpBodyguardStraggler(15.0f));
+    assert(ResolveBodyguardModelKey(BodyguardModelPreset::TacticalCrew, 0) != 0);
+    assert(!GetBodyguardWeaponHashes(BodyguardWeaponPreset::HeavyTactical).empty());
+
+    // 6. Saved Weapons Wheel INI round-trip & templates
+    auto slots = MakeDefaultLoadoutSlots();
+    slots[0].name = "Bank Raid";
+    slots[0].weapons.push_back({"Carbine Rifle", 0x83BF0278u});
+    const auto parsedSlots = ParseLoadouts(SerializeLoadouts(slots));
+    assert(parsedSlots[0].name == "Bank Raid" && parsedSlots[0].weapons.size() == 1 && parsedSlots[0].weapons[0].hash == 0x83BF0278u);
+    assert(LoadoutBuiltInTemplateCount() >= 4);
+
+    // 7. Expanded 11-mode Bullet Modifiers & Kerosene Amber theme
+    assert(std::string(StarNativeEngine::ImpactModeName(ImpactGunMode::Explosive)) == "Explosive");
+    assert(std::string(StarNativeEngine::ImpactModeName(ImpactGunMode::ForceGun)) == "Force Gun");
+    assert(GetStarTheme(StarThemeId::KeroseneAmber).id == StarThemeId::KeroseneAmber);
+
+    std::cout<<"PASS 7 themes, 31 pages, "<<places<<" landmarks, 361 vehicles, 130 weapons, 60 equipment, Handling/Radio/Sandbox/Blips/Bodyguards/Loadouts/SilentAim/MMA/Stats math, 131 unique texture loads\n";
 }
 

@@ -111,13 +111,18 @@ const std::vector<StarWeatherOption>& StarNativeEngine::WeatherPresets() {
 
 const char* StarNativeEngine::ImpactModeName(ImpactGunMode mode) noexcept {
     switch (mode) {
-    case ImpactGunMode::Off:         return "Off";
-    case ImpactGunMode::Explosive:   return "Explosive";
-    case ImpactGunMode::Incendiary:  return "Incendiary";
-    case ImpactGunMode::TeleportGun: return "Teleport Gun";
-    case ImpactGunMode::DeleteGun:   return "Delete Gun";
-    case ImpactGunMode::ForceGun:    return "Force Gun";
-    default:                         return "Off";
+    case ImpactGunMode::Off:           return "Off";
+    case ImpactGunMode::Explosive:     return "Explosive";
+    case ImpactGunMode::Incendiary:    return "Incendiary";
+    case ImpactGunMode::FirePool:      return "Fire Pool";
+    case ImpactGunMode::ShockEmp:      return "Shock / EMP";
+    case ImpactGunMode::RagdollLaunch: return "Ragdoll Launch";
+    case ImpactGunMode::OneShotKill:   return "One-Shot Kill";
+    case ImpactGunMode::HealShot:      return "Heal Shot";
+    case ImpactGunMode::TeleportGun:   return "Teleport Gun";
+    case ImpactGunMode::DeleteGun:     return "Delete Gun";
+    case ImpactGunMode::ForceGun:      return "Force Gun";
+    default:                           return "Off";
     }
 }
 
@@ -365,6 +370,215 @@ void StarNativeEngine::SetGodMode(bool on) {
         ENTITY::SET_ENTITY_PROOFS(me, on ? -1 : 0, on ? TRUE : FALSE);
     }
     SetToggle("God Mode", on);
+}
+
+void StarNativeEngine::SetStayingAlive(bool on) {
+    st_.stayingAlive = on;
+    stayingAliveTimer_ = 0.0f;
+    if (on) {
+        // Snapshot current weight/muscle baselines so Staying Alive prevents weight & stat loss
+        // without forcing a different body build than the player's current one.
+        RefreshCharacterTelemetry();
+        stayingAliveWeightJ_ = std::clamp(st_.statWeight, 20, 100);
+        stayingAliveMuscleJ_ = std::clamp(st_.statMuscle, 40, 100);
+        stayingAliveWeightL_ = stayingAliveWeightJ_;
+        stayingAliveMuscleL_ = stayingAliveMuscleJ_;
+    }
+    SetToggle("Staying Alive (Natural Godmode)", on);
+}
+
+void StarNativeEngine::SetRadioAutoMuteGame(bool on) {
+    st_.radioAutoMuteGame = on;
+    if (!on && gameRadioMutedByStar_) {
+        vh::invoke<void>(0x40AAB1CCD2216464ULL, FALSE);
+        gameRadioMutedByStar_ = false;
+    }
+    SetToggle("Mute In-Game Radio", on);
+}
+
+Vehicle StarNativeEngine::GetCurrentPlayerVehicle() const noexcept {
+    const Ped me = PLAYER::PLAYER_PED_ID();
+    if (!me.valid() || !ENTITY::DOES_ENTITY_EXIST(me)) return Vehicle{};
+    if (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) == FALSE) return Vehicle{};
+    const Vehicle veh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
+    return (veh.valid() && ENTITY::DOES_ENTITY_EXIST(veh)) ? veh : Vehicle{};
+}
+
+void StarNativeEngine::InitializeSubsystems(const std::wstring& starDir, const LandmarkCatalog* landmarks) {
+    if (!starDir.empty()) {
+        radio_.Initialize(starDir + L"\\radio");
+        (void)loadouts_.LoadFromFile(starDir + L"\\star_loadouts.ini");
+    }
+    blips_.SetCatalog(landmarks);
+}
+
+void StarNativeEngine::ShutdownSubsystems() {
+    if (gameRadioMutedByStar_) {
+        vh::invoke<void>(0x40AAB1CCD2216464ULL, FALSE);
+        gameRadioMutedByStar_ = false;
+    }
+    radio_.Shutdown();
+    sandbox_.ClearAll();
+    bodyguards_.DismissAll();
+    blips_.ClearAll();
+}
+
+void StarNativeEngine::ClearPoliceIdentityNow() {
+    const Ped me = PLAYER::PLAYER_PED_ID();
+    if (!me.valid() || !ENTITY::DOES_ENTITY_EXIST(me)) {
+        SetBanner("Clear Identity: player unavailable", false);
+        return;
+    }
+    // Verified GTA VI 1.0.2.1 identity/witness/description wipe natives (CPlayerLaw compIdx 0x4A):
+    //   0x26C0FED09E467C98 -> wipes all active witnesses + active law recognition records
+    //   0xDE5E897C76041647 -> resets suspect & vehicle description blocks (+0x1460 / +0x15E0)
+    //   0x9016459C981FF906 -> resets identity recognition sub-object (+0x1760)
+    //   0x898F4E904B06F050 -> AUDIO::CANCEL_ALL_POLICE_REPORTS
+    vh::invoke<void>(0x26C0FED09E467C98ULL, me);
+    vh::invoke<void>(0xDE5E897C76041647ULL, me, FALSE);
+    vh::invoke<void>(0xDE5E897C76041647ULL, me, TRUE);
+    vh::invoke<void>(0x9016459C981FF906ULL, me);
+    AUDIO::CANCEL_ALL_POLICE_REPORTS();
+    SetBanner("Police Identity Cleared (Witnesses & Description Wiped)", true);
+}
+
+void StarNativeEngine::OpenNearestVaultNow() {
+    const Ped me = PLAYER::PLAYER_PED_ID();
+    if (!me.valid() || !ENTITY::DOES_ENTITY_EXIST(me)) {
+        SetBanner("Open Vault: player unavailable", false);
+        return;
+    }
+    if (getGameVersion() != kBuild1021) {
+        SetBanner("Open Nearest Vault requires GTA VI build 1.0.2.1", false);
+        return;
+    }
+    const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
+    const OffsetsConfig off = DefaultOffsets();
+    if (base == 0 || !off.rvaDoorMapGroupCount || !off.rvaDoorMapGroupsPtr || !off.rvaObjectPool) {
+        SetBanner("Open Vault: door system offsets unavailable", false);
+        return;
+    }
+
+    uint32_t groupCount = 0;
+    uint64_t groupsPtr = 0;
+    uint64_t objPool = 0;
+    if (!ReadMemT(base + *off.rvaDoorMapGroupCount, groupCount) ||
+        !ReadMemT(base + *off.rvaDoorMapGroupsPtr, groupsPtr) ||
+        !ReadMemT(base + *off.rvaObjectPool, objPool) ||
+        groupCount == 0U || groupCount > 8192U || groupsPtr < 0x10000ULL || objPool < 0x10000ULL) {
+        SetBanner("Open Vault: door table not ready", false);
+        return;
+    }
+
+    uint64_t objArr = 0, objFlags = 0;
+    uint32_t objElemSz = 0;
+    if (!ReadMemT(objPool + off.poolArrayOff, objArr) ||
+        !ReadMemT(objPool + off.poolElemSizeOff, objElemSz) ||
+        !ReadMemT(objPool + off.poolFlagsArrOff, objFlags) ||
+        objArr < 0x10000ULL || objFlags < 0x10000ULL || objElemSz == 0 || objElemSz > 0x10000U) {
+        SetBanner("Open Vault: object pool not ready", false);
+        return;
+    }
+
+    const Vec3 mePos = FromV3(ENTITY::GET_ENTITY_COORDS(me, TRUE));
+    uint64_t bestKey = 0;
+    uint64_t bestDoorData = 0;
+    bool bestWasLocked = false;
+    float bestDist = 25.0f;
+    int unlockedStateSample = 0;
+
+    // Single-pass scan over g_DoorSystem Swiss-table (group stride 0x110, 16 slots per group).
+    uint64_t validEnd = 0;
+    for (uint32_t g = 0; g < groupCount; ++g) {
+        const uint64_t grpAddr = groupsPtr + static_cast<uint64_t>(g) * 0x110ULL;
+        if (grpAddr + 0x110ULL > validEnd) {
+            MEMORY_BASIC_INFORMATION mbi{};
+            if (!VirtualQuery(reinterpret_cast<const void*>(grpAddr), &mbi, sizeof(mbi)) ||
+                mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0 ||
+                (mbi.Protect & 0xEEU) == 0) {
+                break;
+            }
+            validEnd = reinterpret_cast<uint64_t>(mbi.BaseAddress) + static_cast<uint64_t>(mbi.RegionSize);
+            if (grpAddr + 0x110ULL > validEnd) break;
+        }
+        const auto* grp = reinterpret_cast<const uint8_t*>(grpAddr);
+        for (int s = 0; s < 16; ++s) {
+            if ((grp[s] & 0x80U) != 0U) continue;
+            uint64_t doorKey = 0, doorData = 0;
+            std::memcpy(&doorKey, grp + 0x10 + s * 16, 8);
+            std::memcpy(&doorData, grp + 0x18 + s * 16, 8);
+            if (doorKey == 0 || doorData < 0x10000ULL || !IsMemReadable(doorData, 0x108)) continue;
+
+            uint32_t doorFlags = 0;
+            std::memcpy(&doorFlags, reinterpret_cast<const void*>(doorData + 0x34ULL), 4);
+            const bool isLocked = ((doorFlags & 0x01U) != 0U) ||
+                                  (vh::invoke<BOOL>(0x3ADEA79DDF95AD81ULL, doorKey) != FALSE);
+            if (!isLocked && unlockedStateSample == 0) {
+                unlockedStateSample = vh::invoke<int>(0xC4502554656C40E2ULL, doorKey);
+            }
+
+            uint32_t objH = 0x1FFFFU;
+            std::memcpy(&objH, reinterpret_cast<const void*>(doorData + 0x2CULL), 4);
+            const uint32_t objIdx = objH & 0x1FFFFU;
+            if (objIdx == 0x1FFFFU) continue;
+            uint32_t fval = 0;
+            if (!ReadMemT(objFlags + static_cast<uint64_t>(objIdx) * 4ULL, fval)) continue;
+            if (((fval >> 17) & 0x3FFU) != (objH >> 22)) continue;
+
+            const uint64_t objPtr = objArr + static_cast<uint64_t>(objIdx) * objElemSz;
+            PackedWorldPos packed{};
+            if (!ReadMemT(objPtr + off.entityPackedPosOff, packed)) continue;
+            const Vec3 doorPos = UnpackWorldPos(packed, off.worldCellSizeXY);
+            if (!IsFiniteVec3(doorPos)) continue;
+
+            const float d = Distance(mePos, doorPos);
+            if (d > 25.0f) continue;
+
+            // Prioritize locked vaults/doors within 25m; break ties by closest distance.
+            const bool better =
+                (bestKey == 0) ||
+                (isLocked && !bestWasLocked && d <= 20.0f) ||
+                (isLocked == bestWasLocked && d < bestDist);
+            if (better) {
+                bestKey = doorKey;
+                bestDoorData = doorData;
+                bestWasLocked = isLocked;
+                bestDist = d;
+            }
+        }
+    }
+
+    if (bestKey == 0) {
+        SetBanner("Open Vault: no door/vault found within 25m", false);
+        return;
+    }
+
+    // Remove key/lock requirements via verified GTA VI 1.0.2.1 door system natives:
+    vh::invoke<void>(0xADC134C21B0AB75DULL, bestKey, FALSE);        // clear lock/key override slot 7
+    vh::invoke<void>(0xADC134C21B0AB75DULL, bestKey, TRUE);         // clear lock/key override slot 8
+    vh::invoke<void>(0xB7D41A12927A624FULL, bestKey, FALSE, FALSE); // clear lock override bit 0x20
+    vh::invoke<void>(0xB7D41A12927A624FULL, bestKey, TRUE, FALSE);  // clear lock override bit 0x40
+    vh::invoke<void>(0xCC07BD2C9EB2F4BAULL, bestKey);               // clear action/interaction restriction flags
+    OBJECT::_DOOR_SYSTEM_CLEAR_FORCED_OPEN_PLAYER(bestKey);
+    if (unlockedStateSample != 0) {
+        vh::invoke<void>(0x0D3F1ADC72DBF7CBULL, bestKey, unlockedStateSample); // DOOR_SYSTEM_SET_DOOR_STATE
+    }
+    // Clear raw locked bit 0x01 if still present on CDoorSystemData + 0x34.
+    uint32_t curFlags = 0;
+    if (ReadMemT(bestDoorData + 0x34ULL, curFlags) && (curFlags & 0x01U) != 0U) {
+        curFlags &= ~0x01U;
+        (void)WriteMemT(bestDoorData + 0x34ULL, curFlags);
+    }
+    const Entity doorEnt = vh::invoke<Entity>(0xCE5A199ACE0F5739ULL, bestKey);
+    if (doorEnt.valid() && ENTITY::DOES_ENTITY_EXIST(doorEnt) != FALSE) {
+        ENTITY::FREEZE_ENTITY_POSITION(doorEnt, FALSE);
+    }
+    vh::invoke<void>(0xD86113579EC79365ULL, bestKey, 1.0f, TRUE, 0); // DOOR_SYSTEM_SET_OPEN_RATIO -> open!
+
+    char buf[96]{};
+    std::snprintf(buf, sizeof(buf), "Unlocked & Opened Nearest %s (%.1fm)",
+                  bestWasLocked ? "Vault/Locked Door" : "Door", bestDist);
+    SetBanner(buf, true);
 }
 
 void StarNativeEngine::SetNoClip(bool on) {
@@ -1085,6 +1299,56 @@ void StarNativeEngine::HandleImpactGunTick(const Ped& me, float dt) {
         break;
     case ImpactGunMode::Incendiary:
         FIRE::START_SCRIPT_FIRE(hitV3, 0.0f, 0, 0.0f, 0);
+        break;
+    case ImpactGunMode::FirePool:
+        FIRE::ADD_EXPLOSION(hitV3, 3, 1.2f, TRUE, FALSE, 0.2f);
+        FIRE::START_SCRIPT_FIRE(hitV3, 0.0f, 0, 0.0f, 0);
+        FIRE::START_SCRIPT_FIRE(Vector3{hitV3.x + 1.1f, hitV3.y, hitV3.z, 0.0f}, 0.0f, 0, 0.0f, 0);
+        FIRE::START_SCRIPT_FIRE(Vector3{hitV3.x - 1.1f, hitV3.y, hitV3.z, 0.0f}, 0.0f, 0, 0.0f, 0);
+        break;
+    case ImpactGunMode::ShockEmp:
+        FIRE::ADD_EXPLOSION(hitV3, 29, 2.0f, TRUE, FALSE, 0.25f);
+        if (hitEnt.valid() && hitEnt != me && ENTITY::DOES_ENTITY_EXIST(hitEnt)) {
+            if (ENTITY::IS_ENTITY_A_PED(hitEnt) != FALSE) {
+                PED::SET_PED_CAN_RAGDOLL(hitEnt, TRUE);
+                ENTITY::APPLY_FORCE_TO_ENTITY(
+                    hitEnt, 1, Vector3{0.0f, 0.0f, 6.0f, 0.0f}, Vector3{0, 0, 0, 0},
+                    0, FALSE, TRUE, TRUE, FALSE, TRUE);
+            } else if (ENTITY::IS_ENTITY_A_VEHICLE(hitEnt) != FALSE) {
+                ENTITY::SET_ENTITY_VELOCITY(hitEnt, Vector3{0.0f, 0.0f, 0.0f, 0.0f});
+            }
+        }
+        break;
+    case ImpactGunMode::RagdollLaunch:
+        if (hitEnt.valid() && hitEnt != me && ENTITY::DOES_ENTITY_EXIST(hitEnt)) {
+            if (ENTITY::IS_ENTITY_A_PED(hitEnt) != FALSE) {
+                PED::SET_PED_CAN_RAGDOLL(hitEnt, TRUE);
+                PED::CLEAR_RAGDOLL_BLOCKING_FLAGS(hitEnt, 0xFFFFFFFFU);
+            }
+            const Vec3 launch = camBasis.forward * 45.0f + Vec3{0.0f, 0.0f, 38.0f};
+            ENTITY::APPLY_FORCE_TO_ENTITY(
+                hitEnt, 1, ToV3(launch), Vector3{0, 0, 0, 0}, 0, FALSE, TRUE, TRUE, FALSE, TRUE);
+        }
+        break;
+    case ImpactGunMode::OneShotKill:
+        if (hitEnt.valid() && hitEnt != me && ENTITY::DOES_ENTITY_EXIST(hitEnt)) {
+            if (ENTITY::IS_ENTITY_A_PED(hitEnt) != FALSE) {
+                ENTITY::SET_ENTITY_HEALTH(hitEnt, 0, me, FALSE, FALSE);
+            } else if (ENTITY::IS_ENTITY_A_VEHICLE(hitEnt) != FALSE) {
+                FIRE::ADD_EXPLOSION(hitV3, 7, 1.5f, TRUE, FALSE, 0.3f);
+            }
+        }
+        break;
+    case ImpactGunMode::HealShot:
+        if (hitEnt.valid() && ENTITY::DOES_ENTITY_EXIST(hitEnt)) {
+            if (ENTITY::IS_ENTITY_A_PED(hitEnt) != FALSE) {
+                const int maxHp = ENTITY::GET_ENTITY_MAX_HEALTH(hitEnt, FALSE);
+                if (maxHp > 0) ENTITY::SET_ENTITY_HEALTH(hitEnt, maxHp, Entity{}, FALSE, FALSE);
+                PED::CLEAR_PED_BLOOD_DAMAGE(hitEnt);
+            } else if (ENTITY::IS_ENTITY_A_VEHICLE(hitEnt) != FALSE) {
+                VEHICLE::SET_VEHICLE_FIXED(hitEnt);
+            }
+        }
         break;
     case ImpactGunMode::TeleportGun:
         TeleportToCoords(FromV3(hitV3), true, "Bullet Spot", true);
@@ -2675,6 +2939,49 @@ void StarNativeEngine::HandleCharProfileTick(const Ped&, float dt) {
     }
 }
 
+void StarNativeEngine::HandleStayingAliveTick(const Ped& me, float dt) {
+    if (!st_.stayingAlive) return;
+    stayingAliveTimer_ -= dt;
+    if (stayingAliveTimer_ > 0.0f) return;
+    stayingAliveTimer_ = 1.25f;
+
+    // Gentle natural recovery (no hard invincibility flag so ragdoll/physics stay natural).
+    const int curHp = ENTITY::GET_ENTITY_HEALTH(me);
+    const int maxHp = ENTITY::GET_ENTITY_MAX_HEALTH(me, FALSE);
+    if (maxHp > 0 && curHp > 0 && curHp < maxHp) {
+        ENTITY::SET_ENTITY_HEALTH(me, maxHp, Entity{}, FALSE, FALSE);
+    }
+    PED::_RESTORE_PED_STAMINA(me, 100.0f);
+    PLAYER::VI_CHARGE_SPECIAL_ABILITY(me, 0, 100.0f, TRUE, TRUE);
+    PED::CLEAR_PED_BLOOD_DAMAGE(me);
+
+    if (getGameVersion() != kBuild1021) return;
+    const OffsetsConfig off = DefaultOffsets();
+    // Lock Hunger (attr 9 = 100), Fatigue (attr 10 = 100), Dirtiness (attr 17 & 23 = 0),
+    // and prevent Weight (attr 14) / Muscle (attr 29) decay for both Jason & Lucia.
+    const uint32_t keys[2] = {off.keyJason, off.keyLucia};
+    for (uint32_t k : keys) {
+        vh::invoke<void>(kNativeSetCharSaveAttr, static_cast<int>(k), off.attrIdxHunger, 100);
+        vh::invoke<void>(kNativeSetCharSaveAttr, static_cast<int>(k), off.attrIdxFatigue, 100);
+        vh::invoke<void>(kNativeSetCharSaveAttr, static_cast<int>(k), off.attrIdxDirtiness, 0);
+        vh::invoke<void>(kNativeSetCharSaveAttr, static_cast<int>(k), off.attrIdxDirtiness2, 0);
+    }
+    ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(me, off.attrIdxHunger, 100);
+    ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(me, off.attrIdxFatigue, 100);
+    ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(me, off.attrIdxDirtiness, 0);
+    ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(me, off.attrIdxDirtiness2, 0);
+
+    // Prevent weight or muscle drop below the captured Staying Alive baseline.
+    const int curWeight = ATTRIBUTE::GET_ATTRIBUTE_RANK(me, off.attrIdxBodyWeight);
+    const int curMuscle = ATTRIBUTE::GET_ATTRIBUTE_RANK(me, off.attrIdxBodyMuscle);
+    if (curWeight > 0 && curWeight < stayingAliveWeightJ_) {
+        ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(me, off.attrIdxBodyWeight, stayingAliveWeightJ_);
+    }
+    if (curMuscle > 0 && curMuscle < stayingAliveMuscleJ_) {
+        ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(me, off.attrIdxBodyMuscle, stayingAliveMuscleJ_);
+    }
+}
+
 void StarNativeEngine::Tick(float dtSeconds, bool menuOpen) {
     if (st_.statusTimer > 0.0f && std::isfinite(dtSeconds) && dtSeconds > 0.0f) {
         st_.statusTimer -= dtSeconds;
@@ -2684,18 +2991,29 @@ void StarNativeEngine::Tick(float dtSeconds, bool menuOpen) {
         }
     }
 
+    // Consume any Star Radio track-change banner (pure memory, 0 game API calls).
+    std::string radioBanner;
+    if (radio_.ConsumeTrackChangeBanner(radioBanner)) {
+        SetBanner(radioBanner, true);
+    }
+
     // Only the open menu consumes telemetry. Keep active gameplay work at
     // script frequency, including movement, vehicle state and input.
     st_.canUndoTeleport = lastTpOrigin_.has_value();
     telemetryWait_ = menuOpen ? telemetryWait_ - dtSeconds : 0.0f;
     const bool sample = menuOpen && telemetryWait_ <= 0.0f;
+    const bool radioActive = (radio_.Mode() != StarRadioMode::Off);
+    const bool handlingActive = handling_.AnyActive();
+    const bool sandboxActive = sandbox_.AnyActive();
+    const bool bodyguardsActive = (bodyguards_.ActiveCount() > 0);
     const bool needVehicle = st_.noClip || st_.runSpeedMult > 1.01f ||
         st_.vehIndestructible || st_.vehAutoRepair || st_.vehPowerMult > 1.01f ||
-        st_.silentAimMode != SilentAimMode::Off || st_.mmaEnabled;
-    const bool active = needVehicle || st_.godMode || st_.noRagdoll || st_.infStamina ||
-        st_.unlimitedFocus || st_.neverWanted || st_.invisible || st_.vehSeatbelt ||
-        st_.infAmmoClip || st_.impactMode != ImpactGunMode::Off || st_.fovEnabled ||
-        st_.autoCrimProfile || st_.autoMaxStats;
+        st_.silentAimMode != SilentAimMode::Off || st_.mmaEnabled ||
+        radioActive || handlingActive || sandboxActive || bodyguardsActive;
+    const bool active = needVehicle || st_.godMode || st_.stayingAlive || st_.noRagdoll ||
+        st_.infStamina || st_.unlimitedFocus || st_.neverWanted || st_.invisible ||
+        st_.vehSeatbelt || st_.infAmmoClip || st_.impactMode != ImpactGunMode::Off ||
+        st_.fovEnabled || st_.autoCrimProfile || st_.autoMaxStats;
     if (!sample && !active) return;
 
     const Ped me = PLAYER::PLAYER_PED_ID();
@@ -2805,7 +3123,8 @@ void StarNativeEngine::Tick(float dtSeconds, bool menuOpen) {
         }
     }
 
-    // 4. Weapon keep-alive toggles, special impact gun, Silent Aim, MMA & Profile/Stats
+    // 4. Weapon keep-alive toggles, special impact gun, Silent Aim, MMA, Profile/Stats,
+    //    Staying Alive, Car Handling/Armor, Star Radio, Sandbox & Bodyguards
     if (st_.infAmmoClip) {
         WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, TRUE);
     }
@@ -2813,6 +3132,33 @@ void StarNativeEngine::Tick(float dtSeconds, bool menuOpen) {
     HandleSilentAimTick(me, veh, dtSeconds);
     HandleMmaTick(me, menuOpen, dtSeconds);
     HandleCharProfileTick(me, dtSeconds);
+    HandleStayingAliveTick(me, dtSeconds);
+
+    if (handlingActive) {
+        handling_.Tick(veh, dtSeconds);
+    }
+    if (radioActive) {
+        radio_.Tick(st_.inVehicle, dtSeconds);
+        const bool shouldMuteGame = st_.radioAutoMuteGame && st_.inVehicle && radio_.IsPlaying();
+        if (shouldMuteGame != gameRadioMutedByStar_) {
+            vh::invoke<void>(0x40AAB1CCD2216464ULL, shouldMuteGame ? TRUE : FALSE);
+            gameRadioMutedByStar_ = shouldMuteGame;
+        }
+    } else if (gameRadioMutedByStar_) {
+        vh::invoke<void>(0x40AAB1CCD2216464ULL, FALSE);
+        gameRadioMutedByStar_ = false;
+    }
+    if (sandboxActive) {
+        BasisVectors camBasis{};
+        if (ReadInProcessCameraBasis(camBasis)) {
+            const Vec3 camPos = FromV3(CAM::GET_FINAL_RENDERED_CAM_COORD());
+            const float camFov = CAM::GET_FINAL_RENDERED_CAM_FOV();
+            sandbox_.Tick(me, veh, camPos, camBasis, camFov, menuOpen, st_.noClip, dtSeconds);
+        }
+    }
+    if (bodyguardsActive) {
+        bodyguards_.Tick(me, veh, dtSeconds);
+    }
 
     // 5. Camera FOV keep-alive
     if (st_.fovEnabled) {
@@ -2851,6 +3197,7 @@ void StarNativeEngine::RestoreAll() {
     if (std::fabs(st_.timeScale - 1.0f) > 0.01f) MISC::SET_TIME_SCALE(1.0f);
 
     st_.godMode = false;
+    st_.stayingAlive = false;
     st_.noClip = false;
     st_.noRagdoll = false;
     st_.infStamina = false;
@@ -2868,6 +3215,15 @@ void StarNativeEngine::RestoreAll() {
     ClearSilentAimTracking();
     st_.mmaEnabled = false;
     ClearMmaTracking();
+    handling_.RestoreAll(GetCurrentPlayerVehicle());
+    sandbox_.ClearAll();
+    bodyguards_.DismissAll();
+    blips_.ClearAll();
+    radio_.SetMode(StarRadioMode::Off);
+    if (gameRadioMutedByStar_) {
+        vh::invoke<void>(0x40AAB1CCD2216464ULL, FALSE);
+        gameRadioMutedByStar_ = false;
+    }
     st_.autoCrimProfile = false;
     st_.autoMaxStats = false;
     st_.pauseClock = false;

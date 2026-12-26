@@ -55,6 +55,37 @@ struct OffsetsConfig {
     std::optional<uint64_t> rvaPedEcsSlotTable = 0x0ABBEED8ULL;
     std::optional<uint64_t> rvaPedEcsPoolArr = 0x0ABBEEE8ULL;
 
+    // Verified from 0x140D35050 / 0x144DB7A10 / 0x144FE37F0 / 0x144F1BF10 (CVehicle resolver & ECS table).
+    std::optional<uint64_t> rvaResolveVehicleHandle = 0x00D35050ULL;
+    std::optional<uint64_t> rvaVehEcsStride = 0x0ABBDFE4ULL;
+    std::optional<uint64_t> rvaVehEcsSlotTable = 0x0ABBDFF0ULL;
+    std::optional<uint64_t> rvaVehEcsPoolArr = 0x0ABBE000ULL;
+
+    // Verified parStructure slots for modular CHandlingData Swiss-table (compIdx 0x17, 0x14020A1C0):
+    std::optional<uint64_t> rvaParStructBaseHandling = 0x06DC9DC8ULL;       // hash 0xB4E0F8B0 (+0x08 fMass, +0x0C fDrag)
+    std::optional<uint64_t> rvaParStructWheelCarHandling = 0x06DC9BC0ULL;   // hash 0xEDF48412 (+0x08 steer, +0x58/5C/60 driveBias, +0xB4 brake, +0xC4 handbrake, +0xF8 tracBias, +0x100 lowSpdLoss)
+    std::optional<uint64_t> rvaParStructSuspensionHandling = 0x06C3C4F8ULL; // hash 0xBDAF2DC0 (+0x08 compDamp, +0x0C rebDamp, +0x9C raise, +0xAC antiRoll)
+    std::optional<uint64_t> rvaParStructAeroHandling = 0x06C3A2A0ULL;       // hash 0x0DA11ED9 (+0x18 minDF, +0x1C maxDF, +0x20 maxSpd)
+
+    // Verified from 0x140686700 / 0x1454AA3E0 (g_DoorSystem Swiss-table & g_ObjectPool for Open Nearest Vault).
+    std::optional<uint64_t> rvaDoorMapGroupCount = 0x07C22880ULL;
+    std::optional<uint64_t> rvaDoorMapGroupsPtr = 0x07C22888ULL;
+    std::optional<uint64_t> rvaObjectPool = 0x0ABBE2E8ULL;
+
+    // Vehicle ECS component indices (verified statically against game_scarlett_master.exe 1.0.2.1):
+    uint32_t vehEcsCompIdxPhysics = 0x01U;     // +0x444 friction override, +0x460 top-speed mod
+    uint32_t vehEcsCompIdxCheatCtrl = 0x0CU;   // +0xB8 cheat power, +0xFC bit 0x20 reduce grip
+    uint32_t vehEcsCompIdxWindow = 0x0FU;      // +0x4CC..+0x4D7 window shatter immunity bytes (0x14528A800)
+    uint32_t vehEcsCompIdxDrivetrain = 0x10U;  // +0x18->+0x9C fInitialDriveMaxFlatVel, +0x8C topSpdMult, +0xE4 topGear
+    uint32_t vehEcsCompIdxHandling = 0x17U;    // +0x28 blockPtrs, +0x30 groupCount, +0x38 groups (stride 0x90)
+    uint32_t vehEcsCompIdxWheel = 0x32U;       // +0x10 bit 0x20 tyresCannotBurst
+
+    // Verified additional attribute indices (live Lucia attrComp + JOAAT verification):
+    int attrIdxHunger = 9;       // 0x29734F72 HUNGER (0..100, default 50)
+    int attrIdxFatigue = 10;     // 0x8642286D FATIGUE (0..100, default 50)
+    int attrIdxDirtiness = 17;   // 0xB233D437 DIRTINESS (0..100, curve 0..10000)
+    int attrIdxDirtiness2 = 23;  // 0xCB9621BA paired dirtiness/grime attribute
+
     // Verified from 0x145073C10 / 0x14422C83D (camGameplayDirector*).
     std::optional<uint64_t> rvaGameplayCamDirector = 0x099FECE8ULL;
 

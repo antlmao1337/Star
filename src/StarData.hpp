@@ -16,7 +16,8 @@ enum class StarThemeId : int {
     StarlightGold = 3,
     MidnightOcean = 4,
     ObsidianCrimson = 5,
-    Count = 6
+    KeroseneAmber = 6,
+    Count = 7
 };
 
 struct ColorRgba {
