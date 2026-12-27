@@ -54,3 +54,4 @@ tests\run.cmd
 ## Credits & Third-Party Licences
 
 See [THIRD-PARTY.txt](THIRD-PARTY.txt) for full attributions and licences (ViceHook MIT, Kerosene MIT, ScriptHook VI NativeDB CC BY 4.0, GTA VI Landmarks Data CC BY 4.0, ViceViewerVI / OpenVI-CE MIT).
+This project is constantly being updated and maintained with new features and bug fixes so feel free to open an issue with any bugs you encounter, as this project is still heavily in development.
